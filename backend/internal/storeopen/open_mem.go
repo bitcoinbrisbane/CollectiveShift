@@ -6,8 +6,8 @@ import (
 	"context"
 	"errors"
 
-	"github.com/bitcoinbrisbane/cs-signals/backend/internal/store"
-	"github.com/bitcoinbrisbane/cs-signals/backend/internal/store/memory"
+	"github.com/bitcoinbrisbane/CollectiveShift/backend/internal/store"
+	"github.com/bitcoinbrisbane/CollectiveShift/backend/internal/store/memory"
 )
 
 func Open(_ context.Context, url string) (store.Store, func(), error) {

@@ -7,9 +7,9 @@ package storeopen
 import (
 	"context"
 
-	"github.com/bitcoinbrisbane/cs-signals/backend/internal/store"
-	"github.com/bitcoinbrisbane/cs-signals/backend/internal/store/memory"
-	"github.com/bitcoinbrisbane/cs-signals/backend/internal/store/postgres"
+	"github.com/bitcoinbrisbane/CollectiveShift/backend/internal/store"
+	"github.com/bitcoinbrisbane/CollectiveShift/backend/internal/store/memory"
+	"github.com/bitcoinbrisbane/CollectiveShift/backend/internal/store/postgres"
 )
 
 // Open returns a store. DATABASE_URL=memory gives a throwaway in-memory store for local dev.

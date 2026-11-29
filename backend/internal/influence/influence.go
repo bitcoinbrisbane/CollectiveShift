@@ -12,7 +12,7 @@ import (
 	"math"
 	"time"
 
-	"github.com/bitcoinbrisbane/cs-signals/backend/internal/store"
+	"github.com/bitcoinbrisbane/CollectiveShift/backend/internal/store"
 )
 
 type Params struct {

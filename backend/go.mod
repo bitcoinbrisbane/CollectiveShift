@@ -1,4 +1,4 @@
-module github.com/bitcoinbrisbane/cs-signals/backend
+module github.com/bitcoinbrisbane/CollectiveShift/backend
 
 go 1.24.7
 

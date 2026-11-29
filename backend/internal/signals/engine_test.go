@@ -6,10 +6,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/bitcoinbrisbane/cs-signals/backend/internal/influence"
-	"github.com/bitcoinbrisbane/cs-signals/backend/internal/sentiment"
-	"github.com/bitcoinbrisbane/cs-signals/backend/internal/store"
-	"github.com/bitcoinbrisbane/cs-signals/backend/internal/store/memory"
+	"github.com/bitcoinbrisbane/CollectiveShift/backend/internal/influence"
+	"github.com/bitcoinbrisbane/CollectiveShift/backend/internal/sentiment"
+	"github.com/bitcoinbrisbane/CollectiveShift/backend/internal/store"
+	"github.com/bitcoinbrisbane/CollectiveShift/backend/internal/store/memory"
 )
 
 func TestSentiment(t *testing.T) {

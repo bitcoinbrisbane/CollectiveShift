@@ -10,7 +10,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/bitcoinbrisbane/cs-signals/backend/internal/store"
+	"github.com/bitcoinbrisbane/CollectiveShift/backend/internal/store"
 )
 
 var coinGeckoIDs = map[string]string{
