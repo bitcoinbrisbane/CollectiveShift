@@ -54,11 +54,32 @@ docker compose up --build
 Local without Postgres: `cd backend && DATABASE_URL=memory SESSION_SECRET=… ENCRYPTION_KEY=… go run -tags nopg ./cmd/api`
 Tests: `cd backend && go test -tags nopg ./...`
 
-## To do
+## Repo layout
 
-- [ ] **Passkeys (WebAuthn):** register after the first Collective Shift sign-in, then use for sign-in and step-up on trades. The server side should use `go-webauthn/webauthn`; iOS uses `ASAuthorizationPlatformPublicKeyCredentialProvider` with an associated domain.
-- [ ] **Collective Shift OAuth:** they need to enable an OAuth/OIDC server on their WordPress site and issue a client ID and secret. Confirm the userinfo field that holds the membership tier.
-- [ ] Check Swyftx `orderType` codes and order fields against docs.swyftx.com.au. The current ones come from the PySwyft wrapper.
-- [ ] Commit `go.sum` after the first build (`go mod tidy`).
-- [ ] SwiftUI app.
-- [ ] Curated influencer list.
+| Path | |
+|---|---|
+| [`backend/`](backend/README.md) | Go API and worker |
+| [`ios/`](ios/README.md) | SwiftUI app |
+| [`design/`](design/README.md) | Mockup source |
+
+## Roadmap (v1.0)
+
+Work goes one feature per PR, each closing its issue. All issues are under the [v1.0 milestone](https://github.com/bitcoinbrisbane/CollectiveShift/milestone/1).
+
+| Order | Issue | Feature |
+|---|---|---|
+| 1 | #2 | CI, Postgres build, `go.sum` |
+| 2 | #3 | Verify the Swyftx API on demo |
+| 3 | #4 | Passkey registration and sign-in |
+| 4 | #5 | Passkey step-up for trades |
+| 5 | #7 | iOS scaffold, theme, API client |
+| 6 | #8 | iOS sign-in |
+| 7 | #9 | iOS signals feed and detail |
+| 8 | #10 | iOS trade sheet |
+| 9 | #12 | iOS account and Swyftx key |
+| 10 | #11 | iOS trades history |
+| 11 | #13, #14 | Influencer list, X budget |
+| 12 | #15 | Backtest before enabling the model veto |
+| 13 | #17 | Deploy |
+| Later | #16 | Transformer sentiment |
+| External | #6 | Collective Shift OAuth client (blocked on CS) |
