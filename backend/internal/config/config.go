@@ -47,6 +47,12 @@ type Config struct {
 	CoinGeckoBaseURL string
 	CoinGeckoKey     string
 
+	// Passkeys (WebAuthn). RP ID is the API's domain, also the iOS associated domain.
+	WebAuthnRPID    string
+	WebAuthnRPName  string
+	WebAuthnOrigins []string
+	AppleAppIDs     []string
+
 	WorkerInterval time.Duration
 	SignalWindow   time.Duration
 	Assets         []string
@@ -75,11 +81,18 @@ func Load() (*Config, error) {
 		InfluencerSeed:          list("INFLUENCER_SEED", ""),
 		CoinGeckoBaseURL:        env("COINGECKO_BASE_URL", "https://api.coingecko.com/api/v3"),
 		CoinGeckoKey:            os.Getenv("COINGECKO_API_KEY"),
+		WebAuthnRPID:            env("WEBAUTHN_RP_ID", "localhost"),
+		WebAuthnRPName:          env("WEBAUTHN_RP_NAME", "Collective Shift Signals"),
+		WebAuthnOrigins:         list("WEBAUTHN_ORIGINS", ""),
+		AppleAppIDs:             list("APPLE_APP_IDS", ""),
 		WorkerInterval:          dur("WORKER_INTERVAL", 15*time.Minute),
 		SignalWindow:            dur("SIGNAL_WINDOW", 6*time.Hour),
 		Assets:                  list("ASSETS", "BTC,ETH,SOL,XRP,ADA,DOGE,LINK"),
 	}
 
+	if len(c.WebAuthnOrigins) == 0 {
+		c.WebAuthnOrigins = []string{"https://" + c.WebAuthnRPID}
+	}
 	var err error
 	if c.SessionSecret, err = b64("SESSION_SECRET", 32); err != nil {
 		return nil, err

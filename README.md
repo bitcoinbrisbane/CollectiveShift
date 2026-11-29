@@ -37,6 +37,10 @@ The app calls only the Go API. Swyftx API keys are stored server-side with AES-2
 |---|---|---|
 | GET | `/v1/auth/config` | OAuth client config for the app |
 | POST | `/v1/auth/exchange` | `{code, codeVerifier}` → session token (members only) |
+| POST | `/v1/passkeys/login/begin` · `/finish` | passkey sign-in → session token |
+| POST | `/v1/passkeys/register/begin` · `/finish` | add a passkey (signed in) |
+| GET/DELETE | `/v1/passkeys` · `/v1/passkeys/{id}` | list or revoke passkeys |
+| GET | `/.well-known/apple-app-site-association` | `webcredentials` for the iOS app |
 | GET | `/v1/me` | |
 | GET | `/v1/signals` · `/v1/signals/{asset}` | latest and history |
 | GET | `/v1/influencers` | weights and track records |

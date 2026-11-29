@@ -8,7 +8,10 @@ import (
 	"time"
 )
 
-var ErrNotFound = errors.New("not found")
+var (
+	ErrNotFound = errors.New("not found")
+	ErrConflict = errors.New("already exists")
+)
 
 type User struct {
 	ID         string
@@ -113,7 +116,41 @@ type Trade struct {
 	CreatedAt      time.Time   `json:"createdAt"`
 }
 
+// Passkey is a registered WebAuthn credential.
+type Passkey struct {
+	ID         string     `json:"id"` // base64url credential ID
+	UserID     string     `json:"-"`
+	PublicKey  []byte     `json:"-"` // COSE key
+	SignCount  uint32     `json:"-"`
+	AAGUID     []byte     `json:"-"`
+	Name       string     `json:"name"`
+	BackedUp   bool       `json:"backedUp"`
+	CreatedAt  time.Time  `json:"createdAt"`
+	LastUsedAt *time.Time `json:"lastUsedAt,omitempty"`
+}
+
+// Challenge is a single-use WebAuthn challenge.
+type Challenge struct {
+	ID        string
+	UserID    string // empty for login (discoverable credentials)
+	Kind      string // "register" | "login"
+	Value     []byte
+	ExpiresAt time.Time
+}
+
 type Store interface {
+	// CreateChallenge stores a challenge; ConsumeChallenge returns and deletes it, or
+	// ErrNotFound if it is missing, expired or of another kind (so it can be used only once).
+	CreateChallenge(ctx context.Context, c *Challenge) error
+	ConsumeChallenge(ctx context.Context, id, kind string, now time.Time) (*Challenge, error)
+	PurgeChallenges(ctx context.Context, now time.Time) error
+
+	AddPasskey(ctx context.Context, p *Passkey) error
+	GetPasskey(ctx context.Context, id string) (*Passkey, error)
+	ListPasskeys(ctx context.Context, userID string) ([]Passkey, error)
+	TouchPasskey(ctx context.Context, id string, signCount uint32, at time.Time) error
+	DeletePasskey(ctx context.Context, userID, id string) error
+
 	UpsertUser(ctx context.Context, u *User) (*User, error) // keyed on ExternalID
 	GetUser(ctx context.Context, id string) (*User, error)
 	UpdateUserVerification(ctx context.Context, id, tier string, csRefresh []byte, verifiedAt time.Time, disabled bool) error

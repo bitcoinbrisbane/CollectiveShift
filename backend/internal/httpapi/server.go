@@ -17,6 +17,7 @@ import (
 	"github.com/bitcoinbrisbane/CollectiveShift/backend/internal/secrets"
 	"github.com/bitcoinbrisbane/CollectiveShift/backend/internal/store"
 	"github.com/bitcoinbrisbane/CollectiveShift/backend/internal/swyftx"
+	"github.com/bitcoinbrisbane/CollectiveShift/backend/internal/webauthn"
 )
 
 // Membership verifies Collective Shift clients.
@@ -58,6 +59,9 @@ type Server struct {
 	Assets     []string
 	Log        *slog.Logger
 
+	RP          *webauthn.RP
+	AppleAppIDs []string // "TEAMID.bundle.id" for the apple-app-site-association file
+
 	tradeMu   sync.Mutex
 	lastTrade map[string]time.Time
 }
@@ -67,6 +71,13 @@ func (s *Server) Routes() http.Handler {
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) { w.Write([]byte("ok")) })
 	mux.HandleFunc("GET /v1/auth/config", s.authConfig)
 	mux.HandleFunc("POST /v1/auth/exchange", s.authExchange)
+	mux.HandleFunc("GET /.well-known/apple-app-site-association", s.appleAppSiteAssociation)
+	mux.HandleFunc("POST /v1/passkeys/login/begin", s.passkeyLoginBegin)
+	mux.HandleFunc("POST /v1/passkeys/login/finish", s.passkeyLoginFinish)
+	mux.Handle("POST /v1/passkeys/register/begin", s.authed(s.passkeyRegisterBegin))
+	mux.Handle("POST /v1/passkeys/register/finish", s.authed(s.passkeyRegisterFinish))
+	mux.Handle("GET /v1/passkeys", s.authed(s.listPasskeys))
+	mux.Handle("DELETE /v1/passkeys/{id}", s.authed(s.deletePasskey))
 
 	mux.Handle("GET /v1/me", s.authed(s.me))
 	mux.Handle("GET /v1/signals", s.authed(s.listSignals))
