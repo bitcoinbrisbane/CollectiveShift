@@ -10,9 +10,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/bitcoinbrisbane/cs-signals/backend/internal/auth"
-	"github.com/bitcoinbrisbane/cs-signals/backend/internal/store"
-	"github.com/bitcoinbrisbane/cs-signals/backend/internal/swyftx"
+	"github.com/bitcoinbrisbane/CollectiveShift/backend/internal/auth"
+	"github.com/bitcoinbrisbane/CollectiveShift/backend/internal/store"
+	"github.com/bitcoinbrisbane/CollectiveShift/backend/internal/swyftx"
 )
 
 // ---- auth ----

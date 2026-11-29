@@ -11,10 +11,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/bitcoinbrisbane/cs-signals/backend/internal/auth"
-	"github.com/bitcoinbrisbane/cs-signals/backend/internal/secrets"
-	"github.com/bitcoinbrisbane/cs-signals/backend/internal/store/memory"
-	"github.com/bitcoinbrisbane/cs-signals/backend/internal/swyftx"
+	"github.com/bitcoinbrisbane/CollectiveShift/backend/internal/auth"
+	"github.com/bitcoinbrisbane/CollectiveShift/backend/internal/secrets"
+	"github.com/bitcoinbrisbane/CollectiveShift/backend/internal/store/memory"
+	"github.com/bitcoinbrisbane/CollectiveShift/backend/internal/swyftx"
 )
 
 type fakeCS struct{ tier string }

@@ -5,9 +5,9 @@ import (
 	"context"
 	"strings"
 
-	"github.com/bitcoinbrisbane/cs-signals/backend/internal/sentiment"
-	"github.com/bitcoinbrisbane/cs-signals/backend/internal/store"
-	"github.com/bitcoinbrisbane/cs-signals/backend/internal/xapi"
+	"github.com/bitcoinbrisbane/CollectiveShift/backend/internal/sentiment"
+	"github.com/bitcoinbrisbane/CollectiveShift/backend/internal/store"
+	"github.com/bitcoinbrisbane/CollectiveShift/backend/internal/xapi"
 )
 
 type Searcher interface {

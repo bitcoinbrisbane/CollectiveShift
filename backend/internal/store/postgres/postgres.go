@@ -17,7 +17,7 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	"github.com/bitcoinbrisbane/cs-signals/backend/internal/store"
+	"github.com/bitcoinbrisbane/CollectiveShift/backend/internal/store"
 )
 
 //go:embed migrations/*.sql

@@ -7,10 +7,11 @@ Mockups: [design canvas](https://claude.ai/artifact/LKHQvuH79q7nwZSbCWym61) (sou
 ## Architecture
 
 ```
-iOS (SwiftUI) ──► Go API ──► Collective Shift OAuth   (membership check, every 24h)
-                     │  ├──► Swyftx API               (balances, quotes, orders)
-                     │  └──► Postgres
-Go worker ───────────┴──► X API (recent search), CoinGecko (AUD prices)
+iOS (SwiftUI) ──► Go API ──┬──► Collective Shift OAuth  (membership check, every 24h)
+      ▲                    ├──► Swyftx API              (balances, quotes, orders)
+      │                    └──► Postgres ◄──┐
+      │                                     │
+   APNs push ◄── notify (#19) ◄── Go worker ┴──► X API (recent search), CoinGecko (AUD prices)
 ```
 
 The app calls only the Go API. Swyftx API keys are stored server-side with AES-256-GCM, bound to the user ID.
@@ -78,8 +79,9 @@ Work goes one feature per PR, each closing its issue. All issues are under the [
 | 8 | #10 | iOS trade sheet |
 | 9 | #12 | iOS account and Swyftx key |
 | 10 | #11 | iOS trades history |
-| 11 | #13, #14 | Influencer list, X budget |
-| 12 | #15 | Backtest before enabling the model veto |
-| 13 | #17 | Deploy |
+| 11 | #19 | Push notifications (signals, trades, account) |
+| 12 | #13, #14 | Influencer list, X budget |
+| 13 | #15 | Backtest before enabling the model veto |
+| 14 | #17 | Deploy |
 | Later | #16 | Transformer sentiment |
 | External | #6 | Collective Shift OAuth client (blocked on CS) |

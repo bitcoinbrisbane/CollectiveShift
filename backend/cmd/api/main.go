@@ -11,12 +11,12 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/bitcoinbrisbane/cs-signals/backend/internal/auth"
-	"github.com/bitcoinbrisbane/cs-signals/backend/internal/config"
-	"github.com/bitcoinbrisbane/cs-signals/backend/internal/httpapi"
-	"github.com/bitcoinbrisbane/cs-signals/backend/internal/secrets"
-	"github.com/bitcoinbrisbane/cs-signals/backend/internal/storeopen"
-	"github.com/bitcoinbrisbane/cs-signals/backend/internal/swyftx"
+	"github.com/bitcoinbrisbane/CollectiveShift/backend/internal/auth"
+	"github.com/bitcoinbrisbane/CollectiveShift/backend/internal/config"
+	"github.com/bitcoinbrisbane/CollectiveShift/backend/internal/httpapi"
+	"github.com/bitcoinbrisbane/CollectiveShift/backend/internal/secrets"
+	"github.com/bitcoinbrisbane/CollectiveShift/backend/internal/storeopen"
+	"github.com/bitcoinbrisbane/CollectiveShift/backend/internal/swyftx"
 )
 
 func main() {

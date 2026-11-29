@@ -17,6 +17,7 @@ ios/
       Trade/               Trade sheet              (#10)
       Trades/              History                  (#11)
       Account/             Swyftx key, passkeys     (#12)
+      Notifications/       Push permission, token, prefs, deep links (#19)
   CSSignalsTests/
 ```
 
