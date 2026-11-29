@@ -1,0 +1,144 @@
+package httpapi
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"log/slog"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/bitcoinbrisbane/cs-signals/backend/internal/auth"
+	"github.com/bitcoinbrisbane/cs-signals/backend/internal/secrets"
+	"github.com/bitcoinbrisbane/cs-signals/backend/internal/store/memory"
+	"github.com/bitcoinbrisbane/cs-signals/backend/internal/swyftx"
+)
+
+type fakeCS struct{ tier string }
+
+func (f fakeCS) Exchange(context.Context, string, string) (*auth.Member, string, error) {
+	if f.tier == "" {
+		return nil, "", auth.ErrNotMember
+	}
+	return &auth.Member{ExternalID: "cs-1", Email: "a@b.c", Name: "A", Tier: f.tier}, "refresh", nil
+}
+func (f fakeCS) Recheck(context.Context, string) (*auth.Member, string, error) {
+	return f.Exchange(context.Background(), "", "")
+}
+
+type fakeSwyftx struct{ orders []swyftx.OrderRequest }
+
+func (f *fakeSwyftx) AccessToken(_ context.Context, _, key string) (string, error) {
+	if strings.HasPrefix(key, "bad") {
+		return "", &swyftx.APIError{Status: 401}
+	}
+	return "tok", nil
+}
+func (f *fakeSwyftx) Forget(string)                                              {}
+func (f *fakeSwyftx) Balances(context.Context, string) ([]swyftx.Balance, error) { return nil, nil }
+func (f *fakeSwyftx) Rate(context.Context, string, string, string, string, string) (*swyftx.Rate, error) {
+	return &swyftx.Rate{Price: "100000"}, nil
+}
+func (f *fakeSwyftx) PlaceOrder(_ context.Context, _ string, o swyftx.OrderRequest) (*swyftx.OrderResponse, error) {
+	f.orders = append(f.orders, o)
+	return &swyftx.OrderResponse{OrderUUID: "ord-1"}, nil
+}
+
+func newTestServer(t *testing.T, tier string) (*Server, *fakeSwyftx) {
+	t.Helper()
+	sealer, _ := secrets.NewSealer(bytes.Repeat([]byte{7}, 32))
+	fx := &fakeSwyftx{}
+	return &Server{
+		Store: memory.New(), Sessions: auth.NewSessions([]byte("test-secret-test-secret-test-sec"), time.Hour),
+		Membership: fakeCS{tier: tier}, Exchange: fx, Sealer: sealer,
+		Limits: Limits{MaxOrderAUD: 1000, MaxDailyOrderAUD: 1500}, Recheck: time.Hour,
+		Assets: []string{"BTC", "ETH"}, Log: slog.New(slog.NewTextHandler(&bytes.Buffer{}, nil)),
+	}, fx
+}
+
+func do(t *testing.T, h http.Handler, method, path, token string, body any) *httptest.ResponseRecorder {
+	t.Helper()
+	var b []byte
+	if body != nil {
+		b, _ = json.Marshal(body)
+	}
+	req := httptest.NewRequest(method, path, bytes.NewReader(b))
+	if token != "" {
+		req.Header.Set("Authorization", "Bearer "+token)
+	}
+	rr := httptest.NewRecorder()
+	h.ServeHTTP(rr, req)
+	return rr
+}
+
+func login(t *testing.T, h http.Handler) string {
+	rr := do(t, h, "POST", "/v1/auth/exchange", "", map[string]string{"code": "c", "codeVerifier": strings.Repeat("v", 43)})
+	if rr.Code != 200 {
+		t.Fatalf("login: %d %s", rr.Code, rr.Body)
+	}
+	var out struct{ Token string }
+	json.Unmarshal(rr.Body.Bytes(), &out)
+	return out.Token
+}
+
+func TestNonMemberRejected(t *testing.T) {
+	s, _ := newTestServer(t, "")
+	rr := do(t, s.Routes(), "POST", "/v1/auth/exchange", "", map[string]string{"code": "c", "codeVerifier": strings.Repeat("v", 43)})
+	if rr.Code != http.StatusForbidden {
+		t.Fatalf("want 403, got %d", rr.Code)
+	}
+}
+
+func TestSignalsRequireAuth(t *testing.T) {
+	s, _ := newTestServer(t, "pro")
+	if rr := do(t, s.Routes(), "GET", "/v1/signals", "", nil); rr.Code != 401 {
+		t.Fatalf("want 401, got %d", rr.Code)
+	}
+}
+
+func TestTradeFlowLimitsAndIdempotency(t *testing.T) {
+	s, fx := newTestServer(t, "pro")
+	h := s.Routes()
+	tok := login(t, h)
+
+	trade := map[string]any{"asset": "BTC", "side": "BUY", "amountAud": 900, "idempotencyKey": "key-0000000000000001", "confirmed": true}
+	if rr := do(t, h, "POST", "/v1/trades", tok, trade); rr.Code != http.StatusPreconditionRequired {
+		t.Fatalf("trade without key: got %d %s", rr.Code, rr.Body)
+	}
+
+	if rr := do(t, h, "PUT", "/v1/swyftx/key", tok, map[string]string{"apiKey": "bad-key-xxxxxxxxxxxxxxxx"}); rr.Code != 400 {
+		t.Fatalf("bad key should be rejected, got %d", rr.Code)
+	}
+	if rr := do(t, h, "PUT", "/v1/swyftx/key", tok, map[string]string{"apiKey": "good-key-xxxxxxxxxxxxxxx"}); rr.Code != 200 {
+		t.Fatalf("put key: %d %s", rr.Code, rr.Body)
+	}
+
+	trade["idempotencyKey"] = "key-0000000000000002"
+	if rr := do(t, h, "POST", "/v1/trades", tok, trade); rr.Code != 201 {
+		t.Fatalf("trade: %d %s", rr.Code, rr.Body)
+	}
+	s.lastTrade = nil // skip cooldown
+	if rr := do(t, h, "POST", "/v1/trades", tok, trade); rr.Code != 200 {
+		t.Fatalf("replay should return original: %d %s", rr.Code, rr.Body)
+	}
+	if len(fx.orders) != 1 {
+		t.Fatalf("replay must not resubmit; orders=%d", len(fx.orders))
+	}
+	if o := fx.orders[0]; o.OrderType != swyftx.MarketBuy || o.Primary != "AUD" || o.Secondary != "BTC" || o.Quantity != "900.00" {
+		t.Fatalf("unexpected order %+v", o)
+	}
+
+	s.lastTrade = nil
+	trade["idempotencyKey"] = "key-0000000000000003"
+	if rr := do(t, h, "POST", "/v1/trades", tok, trade); rr.Code != 400 || !strings.Contains(rr.Body.String(), "daily limit") {
+		t.Fatalf("daily limit should apply: %d %s", rr.Code, rr.Body)
+	}
+
+	trade["confirmed"] = false
+	if rr := do(t, h, "POST", "/v1/trades", tok, trade); rr.Code != 400 {
+		t.Fatalf("unconfirmed trade should fail: %d", rr.Code)
+	}
+}

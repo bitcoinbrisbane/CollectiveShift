@@ -1,0 +1,12 @@
+{"v":3,"createdOnFiles":{"v":1,"at":"2026-11-29T04:46:05Z"},"title":"Collective Shift Signals — iOS mockups","launch":{"view":"canvas"},"pages":[],
+"boards":{
+"Main.dc.html":{"x":0,"y":0,"w":390,"h":844,"title":"1 · Sign in","is_interactive":true},
+"Passkey.dc.html":{"x":470,"y":0,"w":390,"h":844,"title":"2 · Create passkey","is_interactive":true},
+"Signals.dc.html":{"x":940,"y":0,"w":390,"h":844,"title":"3 · Signals feed","is_interactive":true},
+"SignalDetail.dc.html":{"x":1410,"y":0,"w":390,"h":844,"title":"4 · Signal detail","is_interactive":true},
+"Trade.dc.html":{"x":1880,"y":0,"w":390,"h":844,"title":"5 · Trade via Swyftx","is_interactive":true},
+"Account.dc.html":{"x":2350,"y":0,"w":390,"h":844,"title":"6 · Account & Swyftx key","is_interactive":true}
+},
+"order":["Main.dc.html","Passkey.dc.html","Signals.dc.html","SignalDetail.dc.html","Trade.dc.html","Account.dc.html"],
+"notes":{"flowtitle":{"x":0,"y":-300,"text":"Collective Shift Signals — v1.0 flow","kind":"title1","maxW":2740}},
+"designSystems":[]}
