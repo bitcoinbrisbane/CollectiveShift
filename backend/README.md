@@ -24,6 +24,7 @@ Go 1.24, two binaries from one module, Postgres 17.
 | `internal/ingest` | X posts → posts + mentions |
 | `internal/httpapi` | Routes, auth middleware, handlers, trade safeguards |
 | `internal/store` | `Store` interface + `memory` (tests) and `postgres` (pgx, embedded migrations) |
+| `internal/notify` | *Planned (#19):* APNs push, device tokens, preferences, outbox dispatcher with dedupe and rate limits |
 | `internal/storeopen` | Picks the store; `-tags nopg` builds without the Postgres driver |
 
 ## Develop
