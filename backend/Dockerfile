@@ -1,10 +1,10 @@
 # syntax=docker/dockerfile:1
 FROM golang:1.24-alpine AS build
 WORKDIR /src
-COPY go.mod go.sum* ./
+COPY go.mod go.sum ./
+RUN go mod download && go mod verify
 COPY . .
-# go.sum is generated on first build (the Postgres driver isn't vendored yet); commit it afterwards.
-RUN go mod tidy && go vet ./... && CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /out/api ./cmd/api \
+RUN CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /out/api ./cmd/api \
  && CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /out/worker ./cmd/worker
 
 FROM gcr.io/distroless/static-debian12:nonroot
