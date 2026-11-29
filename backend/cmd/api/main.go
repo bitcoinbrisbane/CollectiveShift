@@ -42,6 +42,9 @@ func main() {
 		os.Exit(1)
 	}
 
+	sx := swyftx.New(cfg.SwyftxBaseURL)
+	sx.NumericOrderTypes = cfg.SwyftxNumericOrderTypes
+
 	srv := &httpapi.Server{
 		Store:    st,
 		Sessions: auth.NewSessions(cfg.SessionSecret, cfg.SessionTTL),
@@ -50,7 +53,7 @@ func main() {
 			ClientSecret: cfg.CSClientSecret, RedirectURI: cfg.CSRedirectURI, TierClaim: cfg.CSTierClaim,
 			AllowedTiers: cfg.CSAllowedTiers,
 		},
-		Exchange: swyftx.New(cfg.SwyftxBaseURL),
+		Exchange: sx,
 		Sealer:   sealer,
 		Limits:   httpapi.Limits{MaxOrderAUD: cfg.MaxOrderAUD, MaxDailyOrderAUD: cfg.MaxDailyOrderAUD},
 		AuthClient: httpapi.AuthClientConfig{

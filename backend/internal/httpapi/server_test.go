@@ -142,3 +142,20 @@ func TestTradeFlowLimitsAndIdempotency(t *testing.T) {
 		t.Fatalf("unconfirmed trade should fail: %d", rr.Code)
 	}
 }
+
+func TestLimitSellSendsInvertedTrigger(t *testing.T) {
+	s, fx := newTestServer(t, "pro")
+	h := s.Routes()
+	tok := login(t, h)
+	do(t, h, "PUT", "/v1/swyftx/key", tok, map[string]string{"apiKey": "good-key-xxxxxxxxxxxxxxx"})
+
+	trade := map[string]any{"asset": "BTC", "side": "SELL", "amountAud": 100, "orderType": "LIMIT", "limitPrice": "4",
+		"idempotencyKey": "key-limit-sell-000001", "confirmed": true}
+	if rr := do(t, h, "POST", "/v1/trades", tok, trade); rr.Code != 201 {
+		t.Fatalf("limit sell: %d %s", rr.Code, rr.Body)
+	}
+	o := fx.orders[0]
+	if o.OrderType != swyftx.LimitSell || o.Trigger != "0.25" {
+		t.Fatalf("want LIMIT_SELL trigger 0.25 (secondary per primary), got %s %s", o.OrderType, o.Trigger)
+	}
+}

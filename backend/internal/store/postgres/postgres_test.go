@@ -23,6 +23,9 @@ func TestContract(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(s.Close)
+	if err := s.migrate(ctx); err != nil { // second run must be a no-op
+		t.Fatalf("re-running migrations: %v", err)
+	}
 	storetest.Run(t, func(t *testing.T) store.Store {
 		_, err := s.db.Exec(ctx, `TRUNCATE trades, signals, mentions, posts, prices, influencers, swyftx_keys, users, cursors, models RESTART IDENTITY CASCADE`)
 		if err != nil {

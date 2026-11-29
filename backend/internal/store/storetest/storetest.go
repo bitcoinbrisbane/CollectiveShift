@@ -133,12 +133,12 @@ func Run(t *testing.T, newStore func(t *testing.T) store.Store) {
 	t.Run("trades", func(t *testing.T) {
 		s := newStore(t)
 		u, _ := s.UpsertUser(ctx, &store.User{ExternalID: "cs-3", VerifiedAt: now})
-		tr := &store.Trade{UserID: u.ID, Asset: "BTC", Side: "BUY", AmountAUD: 100, OrderType: 1, IdempotencyKey: "k-1", Status: store.TradePending}
+		tr := &store.Trade{UserID: u.ID, Asset: "BTC", Side: "BUY", AmountAUD: 100, OrderType: "MARKET_BUY", IdempotencyKey: "k-1", Status: store.TradePending}
 		got, created, err := s.CreateTrade(ctx, tr)
 		if err != nil || !created || got.ID == "" {
 			t.Fatalf("create: %v %v", err, created)
 		}
-		dup, created, err := s.CreateTrade(ctx, &store.Trade{UserID: u.ID, Asset: "BTC", Side: "BUY", AmountAUD: 100, OrderType: 1, IdempotencyKey: "k-1", Status: store.TradePending})
+		dup, created, err := s.CreateTrade(ctx, &store.Trade{UserID: u.ID, Asset: "BTC", Side: "BUY", AmountAUD: 100, OrderType: "MARKET_BUY", IdempotencyKey: "k-1", Status: store.TradePending})
 		if err != nil || created || dup.ID != got.ID {
 			t.Fatalf("duplicate key must return original: %v %v %+v", err, created, dup)
 		}
@@ -146,7 +146,7 @@ func Run(t *testing.T, newStore func(t *testing.T) store.Store) {
 		if err := s.UpdateTrade(ctx, got); err != nil {
 			t.Fatal(err)
 		}
-		failed := &store.Trade{UserID: u.ID, Asset: "ETH", Side: "SELL", AmountAUD: 50, OrderType: 2, IdempotencyKey: "k-2", Status: store.TradePending}
+		failed := &store.Trade{UserID: u.ID, Asset: "ETH", Side: "SELL", AmountAUD: 50, OrderType: "MARKET_SELL", IdempotencyKey: "k-2", Status: store.TradePending}
 		_, _, _ = s.CreateTrade(ctx, failed)
 		failed.Status = store.TradeFailed
 		_ = s.UpdateTrade(ctx, failed)
