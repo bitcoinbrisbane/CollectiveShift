@@ -58,6 +58,10 @@ func main() {
 			log.Warn("save prices", "err", err)
 		}
 
+		if err := st.PurgeChallenges(ctx, now); err != nil {
+			log.Warn("purge challenges", "err", err)
+		}
+
 		if cfg.XBearerToken != "" {
 			n, m, err := ing.Run(ctx)
 			log.Info("ingest", "posts", n, "mentions", m, "err", err)

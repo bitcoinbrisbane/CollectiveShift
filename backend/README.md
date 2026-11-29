@@ -22,6 +22,7 @@ Go 1.24, two binaries from one module, Postgres 17.
 | `internal/ml` | Logistic regression (standardised, L2) |
 | `internal/prices` | CoinGecko AUD snapshots for outcome labels |
 | `internal/ingest` | X posts → posts + mentions |
+| `internal/webauthn` | Passkey verification (ES256, UV required, no attestation), minimal CBOR; `webauthntest` is a software authenticator for tests |
 | `internal/httpapi` | Routes, auth middleware, handlers, trade safeguards |
 | `internal/store` | `Store` interface + `memory` (tests) and `postgres` (pgx, embedded migrations) |
 | `internal/notify` | *Planned (#19):* APNs push, device tokens, preferences, outbox dispatcher with dedupe and rate limits |

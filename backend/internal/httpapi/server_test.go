@@ -15,6 +15,7 @@ import (
 	"github.com/bitcoinbrisbane/CollectiveShift/backend/internal/secrets"
 	"github.com/bitcoinbrisbane/CollectiveShift/backend/internal/store/memory"
 	"github.com/bitcoinbrisbane/CollectiveShift/backend/internal/swyftx"
+	"github.com/bitcoinbrisbane/CollectiveShift/backend/internal/webauthn"
 )
 
 type fakeCS struct{ tier string }
@@ -56,6 +57,8 @@ func newTestServer(t *testing.T, tier string) (*Server, *fakeSwyftx) {
 		Membership: fakeCS{tier: tier}, Exchange: fx, Sealer: sealer,
 		Limits: Limits{MaxOrderAUD: 1000, MaxDailyOrderAUD: 1500}, Recheck: time.Hour,
 		Assets: []string{"BTC", "ETH"}, Log: slog.New(slog.NewTextHandler(&bytes.Buffer{}, nil)),
+		RP:          &webauthn.RP{ID: "signals.example.com", Name: "CS Signals", Origins: []string{"https://signals.example.com"}},
+		AppleAppIDs: []string{"TEAMID.io.collectiveshift.signals"},
 	}, fx
 }
 

@@ -17,6 +17,7 @@ import (
 	"github.com/bitcoinbrisbane/CollectiveShift/backend/internal/secrets"
 	"github.com/bitcoinbrisbane/CollectiveShift/backend/internal/storeopen"
 	"github.com/bitcoinbrisbane/CollectiveShift/backend/internal/swyftx"
+	"github.com/bitcoinbrisbane/CollectiveShift/backend/internal/webauthn"
 )
 
 func main() {
@@ -60,9 +61,11 @@ func main() {
 			AuthorizeURL: cfg.CSAuthorizeURL, ClientID: cfg.CSClientID, RedirectURI: cfg.CSRedirectURI,
 			Scopes: []string{"openid", "profile", "email", "membership"},
 		},
-		Recheck: cfg.CSRecheckPeriod,
-		Assets:  cfg.Assets,
-		Log:     log,
+		Recheck:     cfg.CSRecheckPeriod,
+		Assets:      cfg.Assets,
+		Log:         log,
+		RP:          &webauthn.RP{ID: cfg.WebAuthnRPID, Name: cfg.WebAuthnRPName, Origins: cfg.WebAuthnOrigins},
+		AppleAppIDs: cfg.AppleAppIDs,
 	}
 
 	hs := &http.Server{Addr: cfg.HTTPAddr, Handler: srv.Routes(), ReadHeaderTimeout: 10 * time.Second,

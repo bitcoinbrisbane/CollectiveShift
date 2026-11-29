@@ -356,3 +356,79 @@ func (s *Store) TradedAUDSince(ctx context.Context, uid string, since time.Time)
 	err := s.db.QueryRow(ctx, `SELECT COALESCE(SUM(amount_aud),0)::float8 FROM trades WHERE user_id=$1 AND status <> 'FAILED' AND created_at >= $2`, uid, since).Scan(&sum)
 	return sum, err
 }
+
+// ---- passkeys & challenges ----
+
+func (s *Store) CreateChallenge(ctx context.Context, c *store.Challenge) error {
+	var uid *string
+	if c.UserID != "" {
+		uid = &c.UserID
+	}
+	_, err := s.db.Exec(ctx, `INSERT INTO webauthn_challenges (id, user_id, kind, value, expires_at) VALUES ($1,$2,$3,$4,$5)`,
+		c.ID, uid, c.Kind, c.Value, c.ExpiresAt)
+	return err
+}
+
+func (s *Store) ConsumeChallenge(ctx context.Context, id, kind string, now time.Time) (*store.Challenge, error) {
+	var c store.Challenge
+	var uid *string
+	err := s.db.QueryRow(ctx, `DELETE FROM webauthn_challenges WHERE id=$1 AND kind=$2 AND expires_at > $3
+		RETURNING id, user_id::text, kind, value, expires_at`, id, kind, now).Scan(&c.ID, &uid, &c.Kind, &c.Value, &c.ExpiresAt)
+	if uid != nil {
+		c.UserID = *uid
+	}
+	return &c, notFound(err)
+}
+
+func (s *Store) PurgeChallenges(ctx context.Context, now time.Time) error {
+	_, err := s.db.Exec(ctx, `DELETE FROM webauthn_challenges WHERE expires_at <= $1`, now)
+	return err
+}
+
+func (s *Store) AddPasskey(ctx context.Context, p *store.Passkey) error {
+	_, err := s.db.Exec(ctx, `INSERT INTO passkeys (id, user_id, public_key, sign_count, aaguid, name, backed_up) VALUES ($1,$2,$3,$4,$5,$6,$7)`,
+		p.ID, p.UserID, p.PublicKey, int64(p.SignCount), p.AAGUID, p.Name, p.BackedUp)
+	var pe *pgconn.PgError
+	if errors.As(err, &pe) && pe.Code == "23505" {
+		return store.ErrConflict
+	}
+	return err
+}
+
+const passkeyCols = `id, user_id::text, public_key, sign_count, aaguid, name, backed_up, created_at, last_used_at`
+
+func scanPasskey(r pgx.Row) (*store.Passkey, error) {
+	var p store.Passkey
+	var n int64
+	err := r.Scan(&p.ID, &p.UserID, &p.PublicKey, &n, &p.AAGUID, &p.Name, &p.BackedUp, &p.CreatedAt, &p.LastUsedAt)
+	p.SignCount = uint32(n)
+	return &p, notFound(err)
+}
+
+func (s *Store) GetPasskey(ctx context.Context, id string) (*store.Passkey, error) {
+	return scanPasskey(s.db.QueryRow(ctx, `SELECT `+passkeyCols+` FROM passkeys WHERE id=$1`, id))
+}
+
+func (s *Store) ListPasskeys(ctx context.Context, userID string) ([]store.Passkey, error) {
+	rows, err := s.db.Query(ctx, `SELECT `+passkeyCols+` FROM passkeys WHERE user_id=$1 ORDER BY created_at`, userID)
+	if err != nil {
+		return nil, err
+	}
+	return pgx.CollectRows(rows, func(r pgx.CollectableRow) (store.Passkey, error) {
+		p, err := scanPasskey(r)
+		return *p, err
+	})
+}
+
+func (s *Store) TouchPasskey(ctx context.Context, id string, signCount uint32, at time.Time) error {
+	_, err := s.db.Exec(ctx, `UPDATE passkeys SET sign_count=$2, last_used_at=$3 WHERE id=$1`, id, int64(signCount), at)
+	return err
+}
+
+func (s *Store) DeletePasskey(ctx context.Context, userID, id string) error {
+	tag, err := s.db.Exec(ctx, `DELETE FROM passkeys WHERE id=$1 AND user_id=$2`, id, userID)
+	if err == nil && tag.RowsAffected() == 0 {
+		return store.ErrNotFound
+	}
+	return err
+}

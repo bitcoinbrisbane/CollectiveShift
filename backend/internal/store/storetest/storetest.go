@@ -160,4 +160,64 @@ func Run(t *testing.T, newStore func(t *testing.T) store.Store) {
 			t.Fatalf("list: %+v", list)
 		}
 	})
+
+	t.Run("challenges", func(t *testing.T) {
+		s := newStore(t)
+		u, _ := s.UpsertUser(ctx, &store.User{ExternalID: "cs-4", VerifiedAt: now})
+		_ = s.CreateChallenge(ctx, &store.Challenge{ID: "c1", UserID: u.ID, Kind: "register", Value: []byte("abc"), ExpiresAt: now.Add(time.Minute)})
+		_ = s.CreateChallenge(ctx, &store.Challenge{ID: "c2", Kind: "login", Value: []byte("def"), ExpiresAt: now.Add(time.Minute)})
+		_ = s.CreateChallenge(ctx, &store.Challenge{ID: "c3", Kind: "login", Value: []byte("old"), ExpiresAt: now.Add(-time.Second)})
+
+		if _, err := s.ConsumeChallenge(ctx, "c1", "login", now); !errors.Is(err, store.ErrNotFound) {
+			t.Fatalf("wrong kind must not consume: %v", err)
+		}
+		c, err := s.ConsumeChallenge(ctx, "c1", "register", now)
+		if err != nil || string(c.Value) != "abc" || c.UserID != u.ID {
+			t.Fatalf("consume: %v %+v", err, c)
+		}
+		if _, err := s.ConsumeChallenge(ctx, "c1", "register", now); !errors.Is(err, store.ErrNotFound) {
+			t.Fatalf("second consume must fail: %v", err)
+		}
+		if c, err := s.ConsumeChallenge(ctx, "c2", "login", now); err != nil || c.UserID != "" {
+			t.Fatalf("login challenge: %v %+v", err, c)
+		}
+		if _, err := s.ConsumeChallenge(ctx, "c3", "login", now); !errors.Is(err, store.ErrNotFound) {
+			t.Fatalf("expired must fail: %v", err)
+		}
+		if err := s.PurgeChallenges(ctx, now); err != nil {
+			t.Fatal(err)
+		}
+	})
+
+	t.Run("passkeys", func(t *testing.T) {
+		s := newStore(t)
+		u, _ := s.UpsertUser(ctx, &store.User{ExternalID: "cs-5", VerifiedAt: now})
+		other, _ := s.UpsertUser(ctx, &store.User{ExternalID: "cs-6", VerifiedAt: now})
+		p := &store.Passkey{ID: "cred-1", UserID: u.ID, PublicKey: []byte{1, 2}, Name: "iPhone", BackedUp: true}
+		if err := s.AddPasskey(ctx, p); err != nil {
+			t.Fatal(err)
+		}
+		if err := s.AddPasskey(ctx, p); !errors.Is(err, store.ErrConflict) {
+			t.Fatalf("duplicate credential: %v", err)
+		}
+		if err := s.TouchPasskey(ctx, "cred-1", 7, now); err != nil {
+			t.Fatal(err)
+		}
+		got, err := s.GetPasskey(ctx, "cred-1")
+		if err != nil || got.UserID != u.ID || got.SignCount != 7 || got.LastUsedAt == nil || !got.BackedUp {
+			t.Fatalf("get: %v %+v", err, got)
+		}
+		if list, _ := s.ListPasskeys(ctx, u.ID); len(list) != 1 {
+			t.Fatalf("list: %+v", list)
+		}
+		if err := s.DeletePasskey(ctx, other.ID, "cred-1"); !errors.Is(err, store.ErrNotFound) {
+			t.Fatalf("another user must not delete it: %v", err)
+		}
+		if err := s.DeletePasskey(ctx, u.ID, "cred-1"); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := s.GetPasskey(ctx, "cred-1"); !errors.Is(err, store.ErrNotFound) {
+			t.Fatalf("after delete: %v", err)
+		}
+	})
 }

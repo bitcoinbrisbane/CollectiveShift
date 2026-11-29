@@ -25,13 +25,15 @@ type Store struct {
 	models      map[string][]byte
 	trades      []*store.Trade
 	nextSignal  int64
+	challenges  map[string]store.Challenge
+	passkeys    map[string]*store.Passkey
 }
 
 func New() *Store {
 	return &Store{
 		users: map[string]*store.User{}, keys: map[string][]byte{}, influencers: map[string]*store.Influencer{},
 		posts: map[string]store.Post{}, prices: map[string][]store.PricePoint{}, cursors: map[string]string{},
-		models: map[string][]byte{},
+		models: map[string][]byte{}, challenges: map[string]store.Challenge{}, passkeys: map[string]*store.Passkey{},
 	}
 }
 
@@ -306,4 +308,91 @@ func (s *Store) TradedAUDSince(_ context.Context, uid string, since time.Time) (
 		}
 	}
 	return sum, nil
+}
+
+func (s *Store) CreateChallenge(_ context.Context, c *store.Challenge) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.challenges[c.ID] = *c
+	return nil
+}
+
+func (s *Store) ConsumeChallenge(_ context.Context, cid, kind string, now time.Time) (*store.Challenge, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	c, ok := s.challenges[cid]
+	if !ok || c.Kind != kind || !now.Before(c.ExpiresAt) {
+		return nil, store.ErrNotFound
+	}
+	delete(s.challenges, cid)
+	return &c, nil
+}
+
+func (s *Store) PurgeChallenges(_ context.Context, now time.Time) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for k, c := range s.challenges {
+		if !now.Before(c.ExpiresAt) {
+			delete(s.challenges, k)
+		}
+	}
+	return nil
+}
+
+func (s *Store) AddPasskey(_ context.Context, p *store.Passkey) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if _, dup := s.passkeys[p.ID]; dup {
+		return store.ErrConflict
+	}
+	c := *p
+	c.CreatedAt = time.Now()
+	s.passkeys[p.ID] = &c
+	return nil
+}
+
+func (s *Store) GetPasskey(_ context.Context, pid string) (*store.Passkey, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	p, ok := s.passkeys[pid]
+	if !ok {
+		return nil, store.ErrNotFound
+	}
+	c := *p
+	return &c, nil
+}
+
+func (s *Store) ListPasskeys(_ context.Context, uid string) ([]store.Passkey, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	var out []store.Passkey
+	for _, p := range s.passkeys {
+		if p.UserID == uid {
+			out = append(out, *p)
+		}
+	}
+	sort.Slice(out, func(a, b int) bool { return out[a].CreatedAt.Before(out[b].CreatedAt) })
+	return out, nil
+}
+
+func (s *Store) TouchPasskey(_ context.Context, pid string, n uint32, at time.Time) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	p, ok := s.passkeys[pid]
+	if !ok {
+		return store.ErrNotFound
+	}
+	p.SignCount, p.LastUsedAt = n, &at
+	return nil
+}
+
+func (s *Store) DeletePasskey(_ context.Context, uid, pid string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	p, ok := s.passkeys[pid]
+	if !ok || p.UserID != uid {
+		return store.ErrNotFound
+	}
+	delete(s.passkeys, pid)
+	return nil
 }
