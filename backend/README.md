@@ -14,7 +14,7 @@ Go 1.24, two binaries from one module, Postgres 17.
 | `internal/config` | Env config (see `../.env.example`) |
 | `internal/auth` | Collective Shift OAuth membership check (`collectiveshift.go`), HS256 session tokens (`session.go`) |
 | `internal/secrets` | AES-256-GCM sealing of Swyftx keys and CS refresh tokens; user ID bound as AAD |
-| `internal/swyftx` | Swyftx REST client: token refresh, balances, rate, orders (contract to verify: #3) |
+| `internal/swyftx` | Swyftx REST client: token refresh, balances, rate, orders. Contract notes at the top of `client.go`; demo check: `SWYFTX_DEMO_KEY=… go test ./internal/swyftx -run Demo -v` |
 | `internal/xapi` | X v2 recent search; builds `from:` queries within 512 chars |
 | `internal/sentiment` | `Scorer` interface + crypto lexicon; asset extraction (cashtags, names) |
 | `internal/influence` | Track-record weights `(2p-1)·n/(n+k)`, negative = contrarian |
@@ -41,7 +41,7 @@ DATABASE_URL=memory go run -tags nopg ./cmd/api
 cd .. && cp .env.example .env && docker compose up --build
 ```
 
-Migrations live in `internal/store/postgres/migrations/` and run at startup under an advisory lock. Add a new numbered file for each change; never edit an applied one.
+Migrations live in `internal/store/postgres/migrations/`. Each runs once at startup (tracked in `schema_migrations`, under an advisory lock). Add a new numbered file for each change; never edit an applied one.
 
 ## Conventions
 

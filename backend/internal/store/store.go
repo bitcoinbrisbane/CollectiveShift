@@ -104,7 +104,7 @@ type Trade struct {
 	Asset          string      `json:"asset"`
 	Side           string      `json:"side"` // BUY or SELL
 	AmountAUD      float64     `json:"amountAud"`
-	OrderType      int         `json:"orderType"`
+	OrderType      string      `json:"orderType"` // Swyftx order type name, e.g. MARKET_BUY
 	LimitPrice     string      `json:"limitPrice,omitempty"`
 	IdempotencyKey string      `json:"idempotencyKey"`
 	Status         TradeStatus `json:"status"`

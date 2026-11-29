@@ -10,6 +10,7 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"path"
 	"sort"
 	"time"
 
@@ -46,24 +47,54 @@ func Open(ctx context.Context, url string) (*Store, error) {
 
 func (s *Store) Close() { s.db.Close() }
 
+// migrate applies each embedded migration once, in name order, recording it in schema_migrations.
+// It holds one connection for the advisory lock so api and worker never migrate concurrently.
 func (s *Store) migrate(ctx context.Context) error {
 	files, err := fs.Glob(migrations, "migrations/*.sql")
 	if err != nil {
 		return err
 	}
 	sort.Strings(files)
-	// Advisory lock so api and worker don't migrate concurrently.
-	if _, err := s.db.Exec(ctx, `SELECT pg_advisory_lock(424242)`); err != nil {
+	conn, err := s.db.Acquire(ctx)
+	if err != nil {
 		return err
 	}
-	defer s.db.Exec(context.Background(), `SELECT pg_advisory_unlock(424242)`)
+	defer conn.Release()
+	if _, err := conn.Exec(ctx, `SELECT pg_advisory_lock(424242)`); err != nil {
+		return err
+	}
+	defer conn.Exec(context.Background(), `SELECT pg_advisory_unlock(424242)`)
+	if _, err := conn.Exec(ctx, `CREATE TABLE IF NOT EXISTS schema_migrations (
+		name TEXT PRIMARY KEY, applied_at TIMESTAMPTZ NOT NULL DEFAULT now())`); err != nil {
+		return err
+	}
 	for _, f := range files {
+		name := path.Base(f)
+		var done bool
+		if err := conn.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM schema_migrations WHERE name=$1)`, name).Scan(&done); err != nil {
+			return err
+		}
+		if done {
+			continue
+		}
 		sql, err := migrations.ReadFile(f)
 		if err != nil {
 			return err
 		}
-		if _, err := s.db.Exec(ctx, string(sql)); err != nil {
-			return fmt.Errorf("migrate %s: %w", f, err)
+		tx, err := conn.Begin(ctx)
+		if err != nil {
+			return err
+		}
+		if _, err := tx.Exec(ctx, string(sql)); err != nil {
+			tx.Rollback(ctx)
+			return fmt.Errorf("migrate %s: %w", name, err)
+		}
+		if _, err := tx.Exec(ctx, `INSERT INTO schema_migrations (name) VALUES ($1)`, name); err != nil {
+			tx.Rollback(ctx)
+			return err
+		}
+		if err := tx.Commit(ctx); err != nil {
+			return err
 		}
 	}
 	return nil

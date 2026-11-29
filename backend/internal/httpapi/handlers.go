@@ -295,14 +295,22 @@ func (s *Server) createTrade(w http.ResponseWriter, r *http.Request, u *store.Us
 	case in.OrderType == "MARKET":
 		order.OrderType = swyftx.MarketSell
 	case in.Side == "BUY":
-		order.OrderType, order.Trigger = swyftx.LimitBuy, in.LimitPrice
+		order.OrderType = swyftx.LimitBuy
 	default:
-		order.OrderType, order.Trigger = swyftx.LimitSell, in.LimitPrice
+		order.OrderType = swyftx.LimitSell
+	}
+	if in.OrderType == "LIMIT" {
+		trig, err := swyftx.Trigger(order.OrderType, in.LimitPrice)
+		if err != nil {
+			writeErr(w, http.StatusBadRequest, err.Error())
+			return
+		}
+		order.Trigger = trig
 	}
 
 	t := &store.Trade{
 		UserID: u.ID, SignalID: in.SignalID, Asset: in.Asset, Side: in.Side, AmountAUD: in.AmountAUD,
-		OrderType: order.OrderType, LimitPrice: in.LimitPrice, IdempotencyKey: in.IdempotencyKey, Status: store.TradePending,
+		OrderType: string(order.OrderType), LimitPrice: in.LimitPrice, IdempotencyKey: in.IdempotencyKey, Status: store.TradePending,
 	}
 	existing, created, err := s.Store.CreateTrade(r.Context(), t)
 	if err != nil {
@@ -339,7 +347,7 @@ func (s *Server) createTrade(w http.ResponseWriter, r *http.Request, u *store.Us
 	if err == nil {
 		var res *swyftx.OrderResponse
 		if res, err = s.Exchange.PlaceOrder(r.Context(), tok, order); err == nil {
-			t.Status, t.ExchangeRef = store.TradeSubmitted, res.OrderUUID
+			t.Status, t.ExchangeRef = store.TradeSubmitted, res.Ref()
 		}
 	}
 	if err != nil {

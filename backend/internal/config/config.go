@@ -33,9 +33,10 @@ type Config struct {
 	CSRecheckPeriod time.Duration
 
 	// Swyftx.
-	SwyftxBaseURL    string // https://api.demo.swyftx.com.au (demo) or https://api.swyftx.com.au (live)
-	MaxOrderAUD      float64
-	MaxDailyOrderAUD float64
+	SwyftxBaseURL           string // https://api.demo.swyftx.com.au (demo) or https://api.swyftx.com.au (live)
+	SwyftxNumericOrderTypes bool   // SWYFTX_NUMERIC_ORDER_TYPES=true sends orderType as 1-6 (see #3)
+	MaxOrderAUD             float64
+	MaxDailyOrderAUD        float64
 
 	// X (Twitter) API.
 	XBearerToken    string
@@ -53,29 +54,30 @@ type Config struct {
 
 func Load() (*Config, error) {
 	c := &Config{
-		HTTPAddr:         env("HTTP_ADDR", ":8080"),
-		DatabaseURL:      env("DATABASE_URL", "postgres://cs:cs@localhost:5432/cs_signals?sslmode=disable"),
-		SessionTTL:       dur("SESSION_TTL", 24*time.Hour),
-		CSAuthorizeURL:   os.Getenv("CS_AUTHORIZE_URL"),
-		CSTokenURL:       os.Getenv("CS_TOKEN_URL"),
-		CSUserInfoURL:    os.Getenv("CS_USERINFO_URL"),
-		CSClientID:       os.Getenv("CS_CLIENT_ID"),
-		CSClientSecret:   os.Getenv("CS_CLIENT_SECRET"),
-		CSRedirectURI:    env("CS_REDIRECT_URI", "csignals://oauth/callback"),
-		CSTierClaim:      env("CS_TIER_CLAIM", "membership_tier"),
-		CSAllowedTiers:   list("CS_ALLOWED_TIERS", "starter,pro,platinum"),
-		CSRecheckPeriod:  dur("CS_RECHECK_PERIOD", 24*time.Hour),
-		SwyftxBaseURL:    env("SWYFTX_BASE_URL", "https://api.demo.swyftx.com.au"),
-		MaxOrderAUD:      flt("MAX_ORDER_AUD", 1000),
-		MaxDailyOrderAUD: flt("MAX_DAILY_ORDER_AUD", 5000),
-		XBearerToken:     os.Getenv("X_BEARER_TOKEN"),
-		XMaxReadsPerRun:  num("X_MAX_READS_PER_RUN", 200),
-		InfluencerSeed:   list("INFLUENCER_SEED", ""),
-		CoinGeckoBaseURL: env("COINGECKO_BASE_URL", "https://api.coingecko.com/api/v3"),
-		CoinGeckoKey:     os.Getenv("COINGECKO_API_KEY"),
-		WorkerInterval:   dur("WORKER_INTERVAL", 15*time.Minute),
-		SignalWindow:     dur("SIGNAL_WINDOW", 6*time.Hour),
-		Assets:           list("ASSETS", "BTC,ETH,SOL,XRP,ADA,DOGE,LINK"),
+		HTTPAddr:                env("HTTP_ADDR", ":8080"),
+		DatabaseURL:             env("DATABASE_URL", "postgres://cs:cs@localhost:5432/cs_signals?sslmode=disable"),
+		SessionTTL:              dur("SESSION_TTL", 24*time.Hour),
+		CSAuthorizeURL:          os.Getenv("CS_AUTHORIZE_URL"),
+		CSTokenURL:              os.Getenv("CS_TOKEN_URL"),
+		CSUserInfoURL:           os.Getenv("CS_USERINFO_URL"),
+		CSClientID:              os.Getenv("CS_CLIENT_ID"),
+		CSClientSecret:          os.Getenv("CS_CLIENT_SECRET"),
+		CSRedirectURI:           env("CS_REDIRECT_URI", "csignals://oauth/callback"),
+		CSTierClaim:             env("CS_TIER_CLAIM", "membership_tier"),
+		CSAllowedTiers:          list("CS_ALLOWED_TIERS", "starter,pro,platinum"),
+		CSRecheckPeriod:         dur("CS_RECHECK_PERIOD", 24*time.Hour),
+		SwyftxBaseURL:           env("SWYFTX_BASE_URL", "https://api.demo.swyftx.com.au"),
+		SwyftxNumericOrderTypes: os.Getenv("SWYFTX_NUMERIC_ORDER_TYPES") == "true",
+		MaxOrderAUD:             flt("MAX_ORDER_AUD", 1000),
+		MaxDailyOrderAUD:        flt("MAX_DAILY_ORDER_AUD", 5000),
+		XBearerToken:            os.Getenv("X_BEARER_TOKEN"),
+		XMaxReadsPerRun:         num("X_MAX_READS_PER_RUN", 200),
+		InfluencerSeed:          list("INFLUENCER_SEED", ""),
+		CoinGeckoBaseURL:        env("COINGECKO_BASE_URL", "https://api.coingecko.com/api/v3"),
+		CoinGeckoKey:            os.Getenv("COINGECKO_API_KEY"),
+		WorkerInterval:          dur("WORKER_INTERVAL", 15*time.Minute),
+		SignalWindow:            dur("SIGNAL_WINDOW", 6*time.Hour),
+		Assets:                  list("ASSETS", "BTC,ETH,SOL,XRP,ADA,DOGE,LINK"),
 	}
 
 	var err error
