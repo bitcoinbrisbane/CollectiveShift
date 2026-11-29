@@ -1,0 +1,399 @@
+package httpapi
+
+import (
+	"errors"
+	"fmt"
+	"net/http"
+	"slices"
+	"sort"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/bitcoinbrisbane/cs-signals/backend/internal/auth"
+	"github.com/bitcoinbrisbane/cs-signals/backend/internal/store"
+	"github.com/bitcoinbrisbane/cs-signals/backend/internal/swyftx"
+)
+
+// ---- auth ----
+
+func (s *Server) authConfig(w http.ResponseWriter, _ *http.Request) {
+	writeJSON(w, http.StatusOK, s.AuthClient)
+}
+
+func (s *Server) authExchange(w http.ResponseWriter, r *http.Request) {
+	var in struct {
+		Code         string `json:"code"`
+		CodeVerifier string `json:"codeVerifier"`
+	}
+	if err := readJSON(r, &in); err != nil || in.Code == "" || len(in.CodeVerifier) < 43 {
+		writeErr(w, http.StatusBadRequest, "code and codeVerifier required")
+		return
+	}
+	m, refresh, err := s.Membership.Exchange(r.Context(), in.Code, in.CodeVerifier)
+	if errors.Is(err, auth.ErrNotMember) {
+		writeErr(w, http.StatusForbidden, "This app is for active Collective Shift members.")
+		return
+	}
+	if err != nil {
+		s.Log.Warn("cs exchange failed", "err", err)
+		writeErr(w, http.StatusBadGateway, "could not verify membership")
+		return
+	}
+	u, err := s.Store.UpsertUser(r.Context(), &store.User{
+		ExternalID: m.ExternalID, Email: m.Email, Name: m.Name, Tier: m.Tier, VerifiedAt: time.Now(),
+	})
+	if err != nil {
+		writeErr(w, http.StatusInternalServerError, "could not save user")
+		return
+	}
+	sealed, err := s.Sealer.Seal([]byte(refresh), u.ID)
+	if err == nil {
+		err = s.Store.UpdateUserVerification(r.Context(), u.ID, m.Tier, sealed, time.Now(), false)
+	}
+	if err != nil {
+		writeErr(w, http.StatusInternalServerError, "could not save user")
+		return
+	}
+	tok, exp, err := s.Sessions.Issue(u.ID, m.Tier)
+	if err != nil {
+		writeErr(w, http.StatusInternalServerError, "could not issue session")
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"token": tok, "expiresAt": exp, "user": publicUser(u, m.Tier)})
+}
+
+func publicUser(u *store.User, tier string) map[string]any {
+	return map[string]any{"id": u.ID, "name": u.Name, "email": u.Email, "tier": tier}
+}
+
+func (s *Server) me(w http.ResponseWriter, _ *http.Request, u *store.User) {
+	writeJSON(w, http.StatusOK, publicUser(u, u.Tier))
+}
+
+// ---- signals ----
+
+func (s *Server) listSignals(w http.ResponseWriter, r *http.Request, _ *store.User) {
+	sigs, err := s.Store.LatestSignals(r.Context())
+	if err != nil {
+		writeErr(w, http.StatusInternalServerError, "could not load signals")
+		return
+	}
+	// Actionable first, then by confidence.
+	sort.SliceStable(sigs, func(i, j int) bool {
+		ai, aj := sigs[i].Action != store.Hold, sigs[j].Action != store.Hold
+		if ai != aj {
+			return ai
+		}
+		return sigs[i].Confidence > sigs[j].Confidence
+	})
+	writeJSON(w, http.StatusOK, map[string]any{"signals": sigs, "disclaimer": disclaimer})
+}
+
+const disclaimer = "Signals are generated automatically from public social media sentiment. They are general information only, not financial advice. Crypto is volatile; only trade what you can afford to lose."
+
+func (s *Server) signalHistory(w http.ResponseWriter, r *http.Request, _ *store.User) {
+	asset := strings.ToUpper(r.PathValue("asset"))
+	if !slices.Contains(s.Assets, asset) {
+		writeErr(w, http.StatusNotFound, "unknown asset")
+		return
+	}
+	limit, _ := strconv.Atoi(r.URL.Query().Get("limit"))
+	if limit <= 0 || limit > 500 {
+		limit = 100
+	}
+	sigs, err := s.Store.SignalHistory(r.Context(), asset, limit)
+	if err != nil {
+		writeErr(w, http.StatusInternalServerError, "could not load history")
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"asset": asset, "signals": sigs})
+}
+
+func (s *Server) listInfluencers(w http.ResponseWriter, r *http.Request, _ *store.User) {
+	list, err := s.Store.ListInfluencers(r.Context())
+	if err != nil {
+		writeErr(w, http.StatusInternalServerError, "could not load influencers")
+		return
+	}
+	sort.Slice(list, func(i, j int) bool { return list[i].Weight > list[j].Weight })
+	type out struct {
+		Handle    string  `json:"handle"`
+		Weight    float64 `json:"weight"`
+		Hits      int     `json:"hits"`
+		Misses    int     `json:"misses"`
+		Followers int     `json:"followers"`
+	}
+	res := make([]out, 0, len(list))
+	for _, i := range list {
+		if i.Active {
+			res = append(res, out{i.Handle, i.Weight, i.Hits, i.Misses, i.Followers})
+		}
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"influencers": res})
+}
+
+// ---- swyftx ----
+
+func (s *Server) swyftxToken(r *http.Request, u *store.User) (string, error) {
+	sealed, err := s.Store.GetSwyftxKey(r.Context(), u.ID)
+	if err != nil {
+		return "", err
+	}
+	key, err := s.Sealer.Open(sealed, u.ID)
+	if err != nil {
+		return "", err
+	}
+	return s.Exchange.AccessToken(r.Context(), u.ID, string(key))
+}
+
+func (s *Server) swyftxStatus(w http.ResponseWriter, r *http.Request, u *store.User) {
+	_, err := s.Store.GetSwyftxKey(r.Context(), u.ID)
+	writeJSON(w, http.StatusOK, map[string]bool{"connected": err == nil})
+}
+
+func (s *Server) putSwyftxKey(w http.ResponseWriter, r *http.Request, u *store.User) {
+	var in struct {
+		APIKey string `json:"apiKey"`
+	}
+	if err := readJSON(r, &in); err != nil || len(strings.TrimSpace(in.APIKey)) < 20 {
+		writeErr(w, http.StatusBadRequest, "apiKey required")
+		return
+	}
+	s.Exchange.Forget(u.ID)
+	// Validate the key against Swyftx before storing it.
+	if _, err := s.Exchange.AccessToken(r.Context(), u.ID, strings.TrimSpace(in.APIKey)); err != nil {
+		writeErr(w, http.StatusBadRequest, "Swyftx rejected this API key")
+		return
+	}
+	sealed, err := s.Sealer.Seal([]byte(strings.TrimSpace(in.APIKey)), u.ID)
+	if err == nil {
+		err = s.Store.PutSwyftxKey(r.Context(), u.ID, sealed)
+	}
+	if err != nil {
+		writeErr(w, http.StatusInternalServerError, "could not store key")
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]bool{"connected": true})
+}
+
+func (s *Server) deleteSwyftxKey(w http.ResponseWriter, r *http.Request, u *store.User) {
+	s.Exchange.Forget(u.ID)
+	if err := s.Store.DeleteSwyftxKey(r.Context(), u.ID); err != nil {
+		writeErr(w, http.StatusInternalServerError, "could not remove key")
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]bool{"connected": false})
+}
+
+func (s *Server) balances(w http.ResponseWriter, r *http.Request, u *store.User) {
+	tok, err := s.swyftxToken(r, u)
+	if err != nil {
+		s.swyftxErr(w, err)
+		return
+	}
+	b, err := s.Exchange.Balances(r.Context(), tok)
+	if err != nil {
+		s.swyftxErr(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"balances": b})
+}
+
+type tradeInput struct {
+	Asset          string  `json:"asset"`
+	Side           string  `json:"side"` // BUY | SELL
+	AmountAUD      float64 `json:"amountAud"`
+	OrderType      string  `json:"orderType,omitempty"` // MARKET (default) | LIMIT
+	LimitPrice     string  `json:"limitPrice,omitempty"`
+	SignalID       *int64  `json:"signalId,omitempty"`
+	IdempotencyKey string  `json:"idempotencyKey,omitempty"`
+	Confirmed      bool    `json:"confirmed,omitempty"`
+}
+
+func (s *Server) validate(in *tradeInput) error {
+	in.Asset, in.Side, in.OrderType = strings.ToUpper(in.Asset), strings.ToUpper(in.Side), strings.ToUpper(in.OrderType)
+	if in.OrderType == "" {
+		in.OrderType = "MARKET"
+	}
+	switch {
+	case !slices.Contains(s.Assets, in.Asset):
+		return errors.New("unsupported asset")
+	case in.Side != "BUY" && in.Side != "SELL":
+		return errors.New("side must be BUY or SELL")
+	case in.AmountAUD < 5:
+		return errors.New("minimum order is $5 AUD")
+	case in.AmountAUD > s.Limits.MaxOrderAUD:
+		return fmt.Errorf("maximum order is $%.0f AUD", s.Limits.MaxOrderAUD)
+	case in.OrderType != "MARKET" && in.OrderType != "LIMIT":
+		return errors.New("orderType must be MARKET or LIMIT")
+	case in.OrderType == "LIMIT":
+		if p, err := strconv.ParseFloat(in.LimitPrice, 64); err != nil || p <= 0 {
+			return errors.New("limitPrice required for LIMIT orders")
+		}
+	}
+	return nil
+}
+
+func (s *Server) quote(w http.ResponseWriter, r *http.Request, u *store.User) {
+	var in tradeInput
+	if err := readJSON(r, &in); err != nil {
+		writeErr(w, http.StatusBadRequest, "invalid body")
+		return
+	}
+	if err := s.validate(&in); err != nil {
+		writeErr(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	tok, err := s.swyftxToken(r, u)
+	if err != nil {
+		s.swyftxErr(w, err)
+		return
+	}
+	buy, sell := in.Asset, "AUD"
+	if in.Side == "SELL" {
+		buy, sell = "AUD", in.Asset
+	}
+	rate, err := s.Exchange.Rate(r.Context(), tok, buy, sell, strconv.FormatFloat(in.AmountAUD, 'f', 2, 64), "AUD")
+	if err != nil {
+		s.swyftxErr(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"quote": rate, "disclaimer": disclaimer})
+}
+
+func (s *Server) createTrade(w http.ResponseWriter, r *http.Request, u *store.User) {
+	var in tradeInput
+	if err := readJSON(r, &in); err != nil {
+		writeErr(w, http.StatusBadRequest, "invalid body")
+		return
+	}
+	if err := s.validate(&in); err != nil {
+		writeErr(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	if !in.Confirmed {
+		writeErr(w, http.StatusBadRequest, "trade must be confirmed by the user")
+		return
+	}
+	if len(in.IdempotencyKey) < 16 {
+		writeErr(w, http.StatusBadRequest, "idempotencyKey required")
+		return
+	}
+	if _, err := s.Store.GetSwyftxKey(r.Context(), u.ID); err != nil {
+		s.swyftxErr(w, err)
+		return
+	}
+
+	order := swyftx.OrderRequest{
+		Primary: "AUD", Secondary: in.Asset, AssetQuantity: "AUD",
+		Quantity: strconv.FormatFloat(in.AmountAUD, 'f', 2, 64),
+	}
+	switch {
+	case in.OrderType == "MARKET" && in.Side == "BUY":
+		order.OrderType = swyftx.MarketBuy
+	case in.OrderType == "MARKET":
+		order.OrderType = swyftx.MarketSell
+	case in.Side == "BUY":
+		order.OrderType, order.Trigger = swyftx.LimitBuy, in.LimitPrice
+	default:
+		order.OrderType, order.Trigger = swyftx.LimitSell, in.LimitPrice
+	}
+
+	t := &store.Trade{
+		UserID: u.ID, SignalID: in.SignalID, Asset: in.Asset, Side: in.Side, AmountAUD: in.AmountAUD,
+		OrderType: order.OrderType, LimitPrice: in.LimitPrice, IdempotencyKey: in.IdempotencyKey, Status: store.TradePending,
+	}
+	existing, created, err := s.Store.CreateTrade(r.Context(), t)
+	if err != nil {
+		writeErr(w, http.StatusInternalServerError, "could not record trade")
+		return
+	}
+	if !created { // replayed request: return the original result, never re-submit
+		writeJSON(w, http.StatusOK, map[string]any{"trade": existing})
+		return
+	}
+
+	// Limits are checked after the idempotency lookup so a replay returns the original
+	// result. Rejected attempts are recorded as FAILED (the app uses a fresh key per tap).
+	reject := func(status int, msg string) {
+		t.Status, t.Error = store.TradeFailed, msg
+		_ = s.Store.UpdateTrade(r.Context(), t)
+		writeErr(w, status, msg)
+	}
+	if !s.allowTrade(u.ID) {
+		reject(http.StatusTooManyRequests, "please wait a few seconds between trades")
+		return
+	}
+	spent, err := s.Store.TradedAUDSince(r.Context(), u.ID, time.Now().Add(-24*time.Hour))
+	if err != nil {
+		reject(http.StatusInternalServerError, "could not check limits")
+		return
+	}
+	if spent > s.Limits.MaxDailyOrderAUD { // spent already includes this pending trade
+		reject(http.StatusBadRequest, fmt.Sprintf("daily limit of $%.0f AUD reached", s.Limits.MaxDailyOrderAUD))
+		return
+	}
+
+	tok, err := s.swyftxToken(r, u)
+	if err == nil {
+		var res *swyftx.OrderResponse
+		if res, err = s.Exchange.PlaceOrder(r.Context(), tok, order); err == nil {
+			t.Status, t.ExchangeRef = store.TradeSubmitted, res.OrderUUID
+		}
+	}
+	if err != nil {
+		t.Status, t.Error = store.TradeFailed, userFacing(err)
+	}
+	if uerr := s.Store.UpdateTrade(r.Context(), t); uerr != nil {
+		s.Log.Error("update trade", "trade", t.ID, "err", uerr)
+	}
+	s.Log.Info("trade", "user", u.ID, "trade", t.ID, "asset", t.Asset, "side", t.Side, "aud", t.AmountAUD, "status", t.Status)
+	status := http.StatusCreated
+	if t.Status == store.TradeFailed {
+		status = http.StatusBadGateway
+	}
+	writeJSON(w, status, map[string]any{"trade": t})
+}
+
+func (s *Server) listTrades(w http.ResponseWriter, r *http.Request, u *store.User) {
+	ts, err := s.Store.ListTrades(r.Context(), u.ID, 100)
+	if err != nil {
+		writeErr(w, http.StatusInternalServerError, "could not load trades")
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"trades": ts})
+}
+
+func (s *Server) allowTrade(userID string) bool {
+	s.tradeMu.Lock()
+	defer s.tradeMu.Unlock()
+	if s.lastTrade == nil {
+		s.lastTrade = map[string]time.Time{}
+	}
+	if time.Since(s.lastTrade[userID]) < 5*time.Second {
+		return false
+	}
+	s.lastTrade[userID] = time.Now()
+	return true
+}
+
+func userFacing(err error) string {
+	var ae *swyftx.APIError
+	if errors.As(err, &ae) {
+		return fmt.Sprintf("Swyftx returned %d", ae.Status)
+	}
+	if errors.Is(err, store.ErrNotFound) {
+		return "Swyftx account not connected"
+	}
+	return "could not reach Swyftx"
+}
+
+func (s *Server) swyftxErr(w http.ResponseWriter, err error) {
+	if errors.Is(err, store.ErrNotFound) {
+		writeErr(w, http.StatusPreconditionRequired, "connect your Swyftx account first")
+		return
+	}
+	s.Log.Warn("swyftx", "err", err)
+	writeErr(w, http.StatusBadGateway, userFacing(err))
+}

@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Account and Swyftx key</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&amp;family=Space+Grotesk:wght@500;600;700&amp;display=swap">
+<style>
+body{margin:0}
+a{color:#E8EAED}a:hover{color:#FFFFFF}
+</style>
+</helmet>
+<div style="width: 390px; height: 844px; box-sizing: border-box; background: #0E1116; color: #E8EAED; font-family: Inter, system-ui, sans-serif; display: flex; flex-direction: column">
+  <div style="flex: 1; padding: 60px 20px 16px; display: flex; flex-direction: column; gap: 18px">
+    <h1 style="margin: 0; font-family: 'Space Grotesk', sans-serif; font-size: 30px; font-weight: 700">Account</h1>
+
+    <div style="background: #171B22; border: 1px solid #262C36; border-radius: 16px; padding: 16px; display: flex; align-items: center; gap: 12px">
+      <div style="width: 44px; height: 44px; border-radius: 22px; background: #222833; display: flex; align-items: center; justify-content: center; font-weight: 600">AL</div>
+      <div style="flex: 1; display: flex; flex-direction: column; gap: 3px">
+        <div style="font-size: 15px; font-weight: 600">Alex Lee</div>
+        <div style="font-size: 12px; color: #8B94A1">Collective Shift Pro · verified today</div>
+      </div>
+    </div>
+
+    <div style="display: flex; flex-direction: column; gap: 10px">
+      <div style="font-size: 13px; font-weight: 600; color: #C9CED6">Swyftx connection</div>
+      <div style="background: #171B22; border: 1px solid #262C36; border-radius: 16px; padding: 16px; display: flex; flex-direction: column; gap: 12px">
+        <label for="swyftx-key" style="font-size: 13px; color: #9AA3AF">API key</label>
+        <input id="swyftx-key" type="password" value="sk_••••••••••••••••" style="height: 46px; border-radius: 12px; border: 1px solid #2E3541; background: #0E1116; color: #E8EAED; padding: 0 14px; font: 500 15px Inter, sans-serif">
+        <div style="font-size: 12px; line-height: 1.5; color: #8B94A1">Create a key in Swyftx under Profile › API Keys with trading scope only, and no withdrawals. It's encrypted on our server and never shown again.</div>
+        <div style="display: flex; gap: 8px">
+          <button style="flex: 1; height: 44px; border-radius: 12px; border: none; background: {{accent}}; color: #0E1116; font: 600 14px Inter, sans-serif">Save key</button>
+          <button style="flex: 1; height: 44px; border-radius: 12px; border: 1px solid #3A2620; background: transparent; color: #FF8A65; font: 600 14px Inter, sans-serif">Disconnect</button>
+        </div>
+      </div>
+    </div>
+
+    <div style="display: flex; flex-direction: column; gap: 10px">
+      <div style="font-size: 13px; font-weight: 600; color: #C9CED6">Safety</div>
+      <div style="background: #171B22; border: 1px solid #262C36; border-radius: 16px; padding: 4px 16px; display: flex; flex-direction: column">
+        <div style="display: flex; justify-content: space-between; padding: 13px 0; border-bottom: 1px solid #222833; font-size: 14px"><span style="color: #9AA3AF">Environment</span><span style="font-weight: 600; color: #F5B544">Demo</span></div>
+        <div style="display: flex; justify-content: space-between; padding: 13px 0; border-bottom: 1px solid #222833; font-size: 14px"><span style="color: #9AA3AF">Max per order</span><span style="font-weight: 600">$1,000</span></div>
+        <div style="display: flex; justify-content: space-between; padding: 13px 0; border-bottom: 1px solid #222833; font-size: 14px"><span style="color: #9AA3AF">Max per day</span><span style="font-weight: 600">$5,000</span></div>
+        <div style="display: flex; justify-content: space-between; padding: 13px 0; font-size: 14px"><span style="color: #9AA3AF">Passkeys</span><span style="font-weight: 600">1 device</span></div>
+      </div>
+    </div>
+  </div>
+
+  <nav aria-label="Main" style="height: 84px; border-top: 1px solid #1E232B; display: flex; justify-content: space-around; padding-top: 10px; box-sizing: border-box">
+    <a href="Signals.dc.html" style="text-decoration: none; color: #8B94A1; display: flex; flex-direction: column; align-items: center; gap: 4px; font-size: 11px; font-weight: 500">
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="3 17 9 11 13 15 21 7"></polyline></svg>Signals</a>
+    <a href="Trade.dc.html" style="text-decoration: none; color: #8B94A1; display: flex; flex-direction: column; align-items: center; gap: 4px; font-size: 11px; font-weight: 500">
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 16V4"></path><path d="m3 8 4-4 4 4"></path><path d="M17 8v12"></path><path d="m21 16-4 4-4-4"></path></svg>Trades</a>
+    <a href="Account.dc.html" style="text-decoration: none; color: {{accent}}; display: flex; flex-direction: column; align-items: center; gap: 4px; font-size: 11px; font-weight: 600">
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="4"></circle><path d="M4 21c0-4 4-6 8-6s8 2 8 6"></path></svg>Account</a>
+  </nav>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"accent":{"editor":"color","default":"#7CA4FF","options":["#7CA4FF","#3DDC97","#F5B544","#C792EA"]},"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+  renderVals() {
+    return { accent: this.props.accent ?? '#7CA4FF' };
+  }
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,33 @@
+services:
+  postgres:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: cs
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-cs}
+      POSTGRES_DB: cs_signals
+    volumes: [pgdata:/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U cs -d cs_signals"]
+      interval: 5s
+      retries: 10
+
+  api:
+    build: ./backend
+    env_file: .env
+    environment:
+      DATABASE_URL: postgres://cs:${POSTGRES_PASSWORD:-cs}@postgres:5432/cs_signals?sslmode=disable
+    ports: ["8080:8080"]
+    depends_on: { postgres: { condition: service_healthy } }
+    restart: unless-stopped
+
+  worker:
+    build: ./backend
+    entrypoint: ["/usr/local/bin/worker"]
+    env_file: .env
+    environment:
+      DATABASE_URL: postgres://cs:${POSTGRES_PASSWORD:-cs}@postgres:5432/cs_signals?sslmode=disable
+    depends_on: { postgres: { condition: service_healthy } }
+    restart: unless-stopped
+
+volumes:
+  pgdata:
