@@ -1,0 +1,36 @@
+name: ios
+
+on:
+  push:
+    branches: [main]
+    paths: ["ios/**", ".github/workflows/ios.yml"]
+  pull_request:
+    paths: ["ios/**", ".github/workflows/ios.yml"]
+
+jobs:
+  build:
+    runs-on: macos-15
+    defaults:
+      run:
+        working-directory: ios
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: generate project
+        run: |
+          brew install xcodegen
+          xcodegen generate
+
+      - name: build
+        run: |
+          xcodebuild build -project CSSignals.xcodeproj -scheme CSSignals \
+            -destination 'generic/platform=iOS Simulator' \
+            CODE_SIGNING_ALLOWED=NO | tail -20
+
+      - name: test
+        run: |
+          DEVICE=$(xcrun simctl list devices available | grep -oE 'iPhone [^(]+' | head -1 | xargs)
+          echo "using simulator: $DEVICE"
+          xcodebuild test -project CSSignals.xcodeproj -scheme CSSignals \
+            -destination "platform=iOS Simulator,name=$DEVICE" \
+            CODE_SIGNING_ALLOWED=NO | tail -30
