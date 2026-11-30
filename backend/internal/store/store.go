@@ -133,8 +133,9 @@ type Passkey struct {
 type Challenge struct {
 	ID        string
 	UserID    string // empty for login (discoverable credentials)
-	Kind      string // "register" | "login"
+	Kind      string // "register" | "login" | "trade"
 	Value     []byte
+	Binding   []byte // for "trade": hash of the exact order details being authorised
 	ExpiresAt time.Time
 }
 
@@ -182,6 +183,7 @@ type Store interface {
 
 	// CreateTrade inserts a trade; if (UserID, IdempotencyKey) exists it returns the existing one and created=false.
 	CreateTrade(ctx context.Context, t *Trade) (existing *Trade, created bool, err error)
+	GetTradeByKey(ctx context.Context, userID, idempotencyKey string) (*Trade, error)
 	UpdateTrade(ctx context.Context, t *Trade) error
 	ListTrades(ctx context.Context, userID string, limit int) ([]Trade, error)
 	TradedAUDSince(ctx context.Context, userID string, since time.Time) (float64, error)

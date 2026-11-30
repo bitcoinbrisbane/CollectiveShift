@@ -1,6 +1,8 @@
 package httpapi
 
 import (
+	"crypto/sha256"
+	"crypto/subtle"
 	"errors"
 	"fmt"
 	"net/http"
@@ -13,6 +15,7 @@ import (
 	"github.com/bitcoinbrisbane/CollectiveShift/backend/internal/auth"
 	"github.com/bitcoinbrisbane/CollectiveShift/backend/internal/store"
 	"github.com/bitcoinbrisbane/CollectiveShift/backend/internal/swyftx"
+	"github.com/bitcoinbrisbane/CollectiveShift/backend/internal/webauthn"
 )
 
 // ---- auth ----
@@ -208,7 +211,25 @@ type tradeInput struct {
 	LimitPrice     string  `json:"limitPrice,omitempty"`
 	SignalID       *int64  `json:"signalId,omitempty"`
 	IdempotencyKey string  `json:"idempotencyKey,omitempty"`
-	Confirmed      bool    `json:"confirmed,omitempty"`
+
+	// Step-up (#5): the passkey assertion over the trade challenge. The server, not the
+	// app, decides whether the user confirmed this exact order.
+	ChallengeID       string `json:"challengeId,omitempty"`
+	CredentialID      string `json:"credentialId,omitempty"`
+	ClientDataJSON    string `json:"clientDataJSON,omitempty"`
+	AuthenticatorData string `json:"authenticatorData,omitempty"`
+	Signature         string `json:"signature,omitempty"`
+}
+
+// tradeBinding ties a challenge to the exact order it authorises; any change to the
+// details between /v1/trades/challenge and /v1/trades invalidates the confirmation.
+// Call after validate, which uppercases fields and defaults the order type.
+func tradeBinding(userID string, in *tradeInput) []byte {
+	h := sha256.Sum256([]byte(strings.Join([]string{
+		userID, in.Asset, in.Side, strconv.FormatFloat(in.AmountAUD, 'f', 2, 64),
+		in.OrderType, in.LimitPrice, in.IdempotencyKey,
+	}, "\n")))
+	return h[:]
 }
 
 func (s *Server) validate(in *tradeInput) error {
@@ -262,6 +283,107 @@ func (s *Server) quote(w http.ResponseWriter, r *http.Request, u *store.User) {
 	writeJSON(w, http.StatusOK, map[string]any{"quote": rate, "disclaimer": disclaimer})
 }
 
+// tradeChallengeTTL is deliberately short: the Face ID prompt happens right away,
+// and a stale confirmation should never authorise an order.
+const tradeChallengeTTL = 60 * time.Second
+
+// tradeChallenge issues the WebAuthn challenge the app must have the user sign (Face ID)
+// before POST /v1/trades will place this exact order.
+func (s *Server) tradeChallenge(w http.ResponseWriter, r *http.Request, u *store.User) {
+	var in tradeInput
+	if err := readJSON(r, &in); err != nil {
+		writeErr(w, http.StatusBadRequest, "invalid body")
+		return
+	}
+	if err := s.validate(&in); err != nil {
+		writeErr(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	if len(in.IdempotencyKey) < 16 {
+		writeErr(w, http.StatusBadRequest, "idempotencyKey required")
+		return
+	}
+	pks, err := s.Store.ListPasskeys(r.Context(), u.ID)
+	if err != nil {
+		writeErr(w, http.StatusInternalServerError, "could not load passkeys")
+		return
+	}
+	if len(pks) == 0 {
+		writeErr(w, http.StatusPreconditionRequired, "add a passkey before trading")
+		return
+	}
+	v, err := webauthn.NewChallenge()
+	if err != nil {
+		writeErr(w, http.StatusInternalServerError, "could not create challenge")
+		return
+	}
+	id := newID()
+	err = s.Store.CreateChallenge(r.Context(), &store.Challenge{
+		ID: id, UserID: u.ID, Kind: "trade", Value: v,
+		Binding: tradeBinding(u.ID, &in), ExpiresAt: time.Now().Add(tradeChallengeTTL),
+	})
+	if err != nil {
+		writeErr(w, http.StatusInternalServerError, "could not create challenge")
+		return
+	}
+	allow := make([]map[string]string, 0, len(pks))
+	for _, p := range pks {
+		allow = append(allow, map[string]string{"type": "public-key", "id": p.ID})
+	}
+	writeJSON(w, http.StatusOK, map[string]any{
+		"challengeId": id,
+		"publicKey": map[string]any{
+			"rpId": s.RP.ID, "challenge": webauthn.B64.EncodeToString(v),
+			"timeout": tradeChallengeTTL.Milliseconds(), "userVerification": "required",
+			"allowCredentials": allow,
+		},
+	})
+}
+
+// verifyTradeStepUp consumes the challenge and verifies the passkey assertion over it.
+// ok=false means a response has been written. A replayed request whose challenge was
+// already consumed returns the originally recorded trade (handled here, not in the
+// idempotency lookup, because the lookup would otherwise insert an unauthorised row).
+func (s *Server) verifyTradeStepUp(w http.ResponseWriter, r *http.Request, u *store.User, in *tradeInput) (ok bool) {
+	ch, err := s.Store.ConsumeChallenge(r.Context(), in.ChallengeID, "trade", time.Now())
+	if err != nil {
+		if existing, terr := s.Store.GetTradeByKey(r.Context(), u.ID, in.IdempotencyKey); terr == nil {
+			writeJSON(w, http.StatusOK, map[string]any{"trade": existing})
+			return false
+		}
+		writeErr(w, http.StatusBadRequest, "confirmation expired; try again")
+		return false
+	}
+	if ch.UserID != u.ID || subtle.ConstantTimeCompare(ch.Binding, tradeBinding(u.ID, in)) != 1 {
+		s.Log.Warn("trade step-up binding mismatch", "user", u.ID)
+		writeErr(w, http.StatusBadRequest, "confirmation does not match this order")
+		return false
+	}
+	fail := func() { writeErr(w, http.StatusUnauthorized, "order confirmation failed") }
+	pk, err := s.Store.GetPasskey(r.Context(), strings.TrimRight(in.CredentialID, "="))
+	if err != nil || pk.UserID != u.ID {
+		fail()
+		return false
+	}
+	cd, e1 := webauthn.DecodeB64(in.ClientDataJSON)
+	ad, e2 := webauthn.DecodeB64(in.AuthenticatorData)
+	sig, e3 := webauthn.DecodeB64(in.Signature)
+	if errors.Join(e1, e2, e3) != nil {
+		fail()
+		return false
+	}
+	n, err := s.RP.VerifyAssertion(ch.Value, &webauthn.Credential{PublicKey: pk.PublicKey, SignCount: pk.SignCount}, cd, ad, sig)
+	if err != nil {
+		s.Log.Warn("trade step-up rejected", "user", u.ID, "passkey", pk.ID, "err", err)
+		fail()
+		return false
+	}
+	if err := s.Store.TouchPasskey(r.Context(), pk.ID, n, time.Now()); err != nil {
+		s.Log.Error("touch passkey", "err", err)
+	}
+	return true
+}
+
 func (s *Server) createTrade(w http.ResponseWriter, r *http.Request, u *store.User) {
 	var in tradeInput
 	if err := readJSON(r, &in); err != nil {
@@ -272,16 +394,15 @@ func (s *Server) createTrade(w http.ResponseWriter, r *http.Request, u *store.Us
 		writeErr(w, http.StatusBadRequest, err.Error())
 		return
 	}
-	if !in.Confirmed {
-		writeErr(w, http.StatusBadRequest, "trade must be confirmed by the user")
-		return
-	}
 	if len(in.IdempotencyKey) < 16 {
 		writeErr(w, http.StatusBadRequest, "idempotencyKey required")
 		return
 	}
 	if _, err := s.Store.GetSwyftxKey(r.Context(), u.ID); err != nil {
 		s.swyftxErr(w, err)
+		return
+	}
+	if !s.verifyTradeStepUp(w, r, u, &in) {
 		return
 	}
 

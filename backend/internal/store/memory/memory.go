@@ -274,6 +274,18 @@ func (s *Store) CreateTrade(_ context.Context, t *store.Trade) (*store.Trade, bo
 	return t, true, nil
 }
 
+func (s *Store) GetTradeByKey(_ context.Context, uid, key string) (*store.Trade, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for _, e := range s.trades {
+		if e.UserID == uid && e.IdempotencyKey == key {
+			c := *e
+			return &c, nil
+		}
+	}
+	return nil, store.ErrNotFound
+}
+
 func (s *Store) UpdateTrade(_ context.Context, t *store.Trade) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()

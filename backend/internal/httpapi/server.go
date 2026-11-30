@@ -90,6 +90,7 @@ func (s *Server) Routes() http.Handler {
 	mux.Handle("GET /v1/swyftx/balances", s.authed(s.balances))
 	mux.Handle("POST /v1/swyftx/quote", s.authed(s.quote))
 
+	mux.Handle("POST /v1/trades/challenge", s.authed(s.tradeChallenge))
 	mux.Handle("POST /v1/trades", s.authed(s.createTrade))
 	mux.Handle("GET /v1/trades", s.authed(s.listTrades))
 	return s.logRequests(mux)

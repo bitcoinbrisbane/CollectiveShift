@@ -159,6 +159,13 @@ func Run(t *testing.T, newStore func(t *testing.T) store.Store) {
 		if len(list) != 2 || list[0].Status == "" {
 			t.Fatalf("list: %+v", list)
 		}
+		byKey, err := s.GetTradeByKey(ctx, u.ID, "k-1")
+		if err != nil || byKey.ID != got.ID {
+			t.Fatalf("get by key: %v %+v", err, byKey)
+		}
+		if _, err := s.GetTradeByKey(ctx, u.ID, "k-missing"); !errors.Is(err, store.ErrNotFound) {
+			t.Fatalf("missing key: want ErrNotFound, got %v", err)
+		}
 	})
 
 	t.Run("challenges", func(t *testing.T) {
@@ -167,6 +174,7 @@ func Run(t *testing.T, newStore func(t *testing.T) store.Store) {
 		_ = s.CreateChallenge(ctx, &store.Challenge{ID: "c1", UserID: u.ID, Kind: "register", Value: []byte("abc"), ExpiresAt: now.Add(time.Minute)})
 		_ = s.CreateChallenge(ctx, &store.Challenge{ID: "c2", Kind: "login", Value: []byte("def"), ExpiresAt: now.Add(time.Minute)})
 		_ = s.CreateChallenge(ctx, &store.Challenge{ID: "c3", Kind: "login", Value: []byte("old"), ExpiresAt: now.Add(-time.Second)})
+		_ = s.CreateChallenge(ctx, &store.Challenge{ID: "c4", UserID: u.ID, Kind: "trade", Value: []byte("ghi"), Binding: []byte("bind"), ExpiresAt: now.Add(time.Minute)})
 
 		if _, err := s.ConsumeChallenge(ctx, "c1", "login", now); !errors.Is(err, store.ErrNotFound) {
 			t.Fatalf("wrong kind must not consume: %v", err)
@@ -183,6 +191,9 @@ func Run(t *testing.T, newStore func(t *testing.T) store.Store) {
 		}
 		if _, err := s.ConsumeChallenge(ctx, "c3", "login", now); !errors.Is(err, store.ErrNotFound) {
 			t.Fatalf("expired must fail: %v", err)
+		}
+		if c, err := s.ConsumeChallenge(ctx, "c4", "trade", now); err != nil || string(c.Binding) != "bind" {
+			t.Fatalf("trade challenge must keep its binding: %v %+v", err, c)
 		}
 		if err := s.PurgeChallenges(ctx, now); err != nil {
 			t.Fatal(err)

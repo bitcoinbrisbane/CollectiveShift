@@ -27,7 +27,7 @@ The app calls only the Go API. Swyftx API keys are stored server-side with AES-2
 ### Trading safeguards
 
 - Swyftx **demo** environment by default (`SWYFTX_BASE_URL`).
-- Per-order and per-day AUD caps, a 5s cooldown, and explicit `confirmed: true` from the app (shown to the user as a Face ID prompt).
+- Per-order and per-day AUD caps, a 5s cooldown, and a passkey step-up: every order needs a fresh Face ID assertion, verified server-side against a 60s single-use challenge bound to the exact order details.
 - An idempotency key on every order: a retried request returns the original trade and is never resubmitted.
 - The Swyftx key is checked against Swyftx before it's saved. Users should create it with trading scope only, and no withdrawals.
 
@@ -47,7 +47,8 @@ The app calls only the Go API. Swyftx API keys are stored server-side with AES-2
 | GET/PUT/DELETE | `/v1/swyftx/status` · `/v1/swyftx/key` | connect or disconnect Swyftx |
 | GET | `/v1/swyftx/balances` | |
 | POST | `/v1/swyftx/quote` | |
-| POST/GET | `/v1/trades` | place or list trades |
+| POST | `/v1/trades/challenge` | passkey challenge over the exact order |
+| POST/GET | `/v1/trades` | place (with the assertion) or list trades |
 
 ## Run
 

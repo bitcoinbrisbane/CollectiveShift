@@ -16,6 +16,7 @@ import (
 	"github.com/bitcoinbrisbane/CollectiveShift/backend/internal/store/memory"
 	"github.com/bitcoinbrisbane/CollectiveShift/backend/internal/swyftx"
 	"github.com/bitcoinbrisbane/CollectiveShift/backend/internal/webauthn"
+	wt "github.com/bitcoinbrisbane/CollectiveShift/backend/internal/webauthn/webauthntest"
 )
 
 type fakeCS struct{ tier string }
@@ -102,12 +103,47 @@ func TestSignalsRequireAuth(t *testing.T) {
 	}
 }
 
+// registerPasskey adds a passkey for the signed-in user and returns its authenticator.
+func registerPasskey(t *testing.T, h http.Handler, tok string) *wt.Authenticator {
+	t.Helper()
+	a := wt.New("signals.example.com", "https://signals.example.com")
+	b := decode[beginResp](t, do(t, h, "POST", "/v1/passkeys/register/begin", tok, nil))
+	ch, _ := webauthn.DecodeB64(b.PublicKey.Challenge)
+	cd, att := a.Register(ch, uv)
+	rr := do(t, h, "POST", "/v1/passkeys/register/finish", tok, map[string]string{
+		"challengeId": b.ChallengeID, "credentialId": webauthn.B64.EncodeToString(a.CredID),
+		"clientDataJSON": webauthn.B64.EncodeToString(cd), "attestationObject": webauthn.B64.EncodeToString(att)})
+	if rr.Code != 201 {
+		t.Fatalf("register passkey: %d %s", rr.Code, rr.Body)
+	}
+	return a
+}
+
+// confirm performs the step-up: fetches a trade challenge for the current details and
+// signs it, adding the assertion fields to the trade body.
+func confirm(t *testing.T, h http.Handler, tok string, a *wt.Authenticator, trade map[string]any, flags byte) {
+	t.Helper()
+	rr := do(t, h, "POST", "/v1/trades/challenge", tok, trade)
+	if rr.Code != 200 {
+		t.Fatalf("trade challenge: %d %s", rr.Code, rr.Body)
+	}
+	b := decode[beginResp](t, rr)
+	ch, _ := webauthn.DecodeB64(b.PublicKey.Challenge)
+	cd, ad, sig := a.Assert(ch, flags)
+	trade["challengeId"] = b.ChallengeID
+	trade["credentialId"] = webauthn.B64.EncodeToString(a.CredID)
+	trade["clientDataJSON"] = webauthn.B64.EncodeToString(cd)
+	trade["authenticatorData"] = webauthn.B64.EncodeToString(ad)
+	trade["signature"] = webauthn.B64.EncodeToString(sig)
+}
+
 func TestTradeFlowLimitsAndIdempotency(t *testing.T) {
 	s, fx := newTestServer(t, "pro")
 	h := s.Routes()
 	tok := login(t, h)
+	a := registerPasskey(t, h, tok)
 
-	trade := map[string]any{"asset": "BTC", "side": "BUY", "amountAud": 900, "idempotencyKey": "key-0000000000000001", "confirmed": true}
+	trade := map[string]any{"asset": "BTC", "side": "BUY", "amountAud": 900, "idempotencyKey": "key-0000000000000001"}
 	if rr := do(t, h, "POST", "/v1/trades", tok, trade); rr.Code != http.StatusPreconditionRequired {
 		t.Fatalf("trade without key: got %d %s", rr.Code, rr.Body)
 	}
@@ -120,6 +156,7 @@ func TestTradeFlowLimitsAndIdempotency(t *testing.T) {
 	}
 
 	trade["idempotencyKey"] = "key-0000000000000002"
+	confirm(t, h, tok, a, trade, uv)
 	if rr := do(t, h, "POST", "/v1/trades", tok, trade); rr.Code != 201 {
 		t.Fatalf("trade: %d %s", rr.Code, rr.Body)
 	}
@@ -136,13 +173,14 @@ func TestTradeFlowLimitsAndIdempotency(t *testing.T) {
 
 	s.lastTrade = nil
 	trade["idempotencyKey"] = "key-0000000000000003"
+	confirm(t, h, tok, a, trade, uv)
 	if rr := do(t, h, "POST", "/v1/trades", tok, trade); rr.Code != 400 || !strings.Contains(rr.Body.String(), "daily limit") {
 		t.Fatalf("daily limit should apply: %d %s", rr.Code, rr.Body)
 	}
 
-	trade["confirmed"] = false
-	if rr := do(t, h, "POST", "/v1/trades", tok, trade); rr.Code != 400 {
-		t.Fatalf("unconfirmed trade should fail: %d", rr.Code)
+	unconfirmed := map[string]any{"asset": "BTC", "side": "BUY", "amountAud": 900, "idempotencyKey": "key-0000000000000004"}
+	if rr := do(t, h, "POST", "/v1/trades", tok, unconfirmed); rr.Code != 400 {
+		t.Fatalf("trade without a passkey assertion must fail: %d %s", rr.Code, rr.Body)
 	}
 }
 
@@ -150,15 +188,63 @@ func TestLimitSellSendsInvertedTrigger(t *testing.T) {
 	s, fx := newTestServer(t, "pro")
 	h := s.Routes()
 	tok := login(t, h)
+	a := registerPasskey(t, h, tok)
 	do(t, h, "PUT", "/v1/swyftx/key", tok, map[string]string{"apiKey": "good-key-xxxxxxxxxxxxxxx"})
 
 	trade := map[string]any{"asset": "BTC", "side": "SELL", "amountAud": 100, "orderType": "LIMIT", "limitPrice": "4",
-		"idempotencyKey": "key-limit-sell-000001", "confirmed": true}
+		"idempotencyKey": "key-limit-sell-000001"}
+	confirm(t, h, tok, a, trade, uv)
 	if rr := do(t, h, "POST", "/v1/trades", tok, trade); rr.Code != 201 {
 		t.Fatalf("limit sell: %d %s", rr.Code, rr.Body)
 	}
 	o := fx.orders[0]
 	if o.OrderType != swyftx.LimitSell || o.Trigger != "0.25" {
 		t.Fatalf("want LIMIT_SELL trigger 0.25 (secondary per primary), got %s %s", o.OrderType, o.Trigger)
+	}
+}
+
+func TestTradeStepUp(t *testing.T) {
+	s, fx := newTestServer(t, "pro")
+	h := s.Routes()
+	tok := login(t, h)
+	do(t, h, "PUT", "/v1/swyftx/key", tok, map[string]string{"apiKey": "good-key-xxxxxxxxxxxxxxx"})
+
+	trade := map[string]any{"asset": "BTC", "side": "BUY", "amountAud": 100, "idempotencyKey": "key-stepup-00000001"}
+	if rr := do(t, h, "POST", "/v1/trades/challenge", tok, trade); rr.Code != http.StatusPreconditionRequired {
+		t.Fatalf("challenge without a passkey: %d %s", rr.Code, rr.Body)
+	}
+	a := registerPasskey(t, h, tok)
+
+	// The assertion authorises the exact details it was requested for; tampering after
+	// the Face ID prompt must fail.
+	confirm(t, h, tok, a, trade, uv)
+	trade["amountAud"] = 500
+	if rr := do(t, h, "POST", "/v1/trades", tok, trade); rr.Code != 400 || !strings.Contains(rr.Body.String(), "does not match") {
+		t.Fatalf("tampered amount must fail: %d %s", rr.Code, rr.Body)
+	}
+	trade["amountAud"] = 100
+
+	// No Face ID (UV flag missing) must fail.
+	confirm(t, h, tok, a, trade, wt.FlagUP)
+	if rr := do(t, h, "POST", "/v1/trades", tok, trade); rr.Code != 401 {
+		t.Fatalf("assertion without UV must fail: %d %s", rr.Code, rr.Body)
+	}
+	if len(fx.orders) != 0 {
+		t.Fatalf("no order may be placed before a valid confirmation; orders=%d", len(fx.orders))
+	}
+
+	confirm(t, h, tok, a, trade, uv)
+	if rr := do(t, h, "POST", "/v1/trades", tok, trade); rr.Code != 201 {
+		t.Fatalf("confirmed trade: %d %s", rr.Code, rr.Body)
+	}
+
+	// A consumed challenge cannot authorise a second, different order.
+	s.lastTrade = nil
+	trade["idempotencyKey"] = "key-stepup-00000002"
+	if rr := do(t, h, "POST", "/v1/trades", tok, trade); rr.Code != 400 || !strings.Contains(rr.Body.String(), "expired") {
+		t.Fatalf("replayed challenge must fail: %d %s", rr.Code, rr.Body)
+	}
+	if len(fx.orders) != 1 {
+		t.Fatalf("exactly one order should have been placed; orders=%d", len(fx.orders))
 	}
 }
