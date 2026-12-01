@@ -335,6 +335,10 @@ func (s *Store) CreateTrade(ctx context.Context, t *store.Trade) (*store.Trade, 
 	return t, err == nil, err
 }
 
+func (s *Store) GetTradeByKey(ctx context.Context, uid, key string) (*store.Trade, error) {
+	return scanTrade(s.db.QueryRow(ctx, `SELECT `+tradeCols+` FROM trades WHERE user_id=$1 AND idempotency_key=$2`, uid, key))
+}
+
 func (s *Store) UpdateTrade(ctx context.Context, t *store.Trade) error {
 	_, err := s.db.Exec(ctx, `UPDATE trades SET status=$2, exchange_ref=$3, error=$4 WHERE id=$1`, t.ID, t.Status, t.ExchangeRef, t.Error)
 	return err
@@ -364,8 +368,8 @@ func (s *Store) CreateChallenge(ctx context.Context, c *store.Challenge) error {
 	if c.UserID != "" {
 		uid = &c.UserID
 	}
-	_, err := s.db.Exec(ctx, `INSERT INTO webauthn_challenges (id, user_id, kind, value, expires_at) VALUES ($1,$2,$3,$4,$5)`,
-		c.ID, uid, c.Kind, c.Value, c.ExpiresAt)
+	_, err := s.db.Exec(ctx, `INSERT INTO webauthn_challenges (id, user_id, kind, value, binding, expires_at) VALUES ($1,$2,$3,$4,$5,$6)`,
+		c.ID, uid, c.Kind, c.Value, c.Binding, c.ExpiresAt)
 	return err
 }
 
@@ -373,7 +377,7 @@ func (s *Store) ConsumeChallenge(ctx context.Context, id, kind string, now time.
 	var c store.Challenge
 	var uid *string
 	err := s.db.QueryRow(ctx, `DELETE FROM webauthn_challenges WHERE id=$1 AND kind=$2 AND expires_at > $3
-		RETURNING id, user_id::text, kind, value, expires_at`, id, kind, now).Scan(&c.ID, &uid, &c.Kind, &c.Value, &c.ExpiresAt)
+		RETURNING id, user_id::text, kind, value, binding, expires_at`, id, kind, now).Scan(&c.ID, &uid, &c.Kind, &c.Value, &c.Binding, &c.ExpiresAt)
 	if uid != nil {
 		c.UserID = *uid
 	}
