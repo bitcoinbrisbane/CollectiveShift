@@ -1,0 +1,71 @@
+name: CSSignals
+options:
+  bundleIdPrefix: io.collectiveshift
+  deploymentTarget:
+    iOS: "17.0"
+  createIntermediateGroups: true
+
+configs:
+  Debug: debug
+  Release: release
+
+targets:
+  CSSignals:
+    type: application
+    platform: iOS
+    sources:
+      - path: CSSignals
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: io.collectiveshift.signals
+        ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
+        TARGETED_DEVICE_FAMILY: "1"
+        SWIFT_VERSION: "5.10"
+      configs:
+        # The app talks only to our API; the host comes from the build config (ios/README.md).
+        Debug:
+          API_BASE_URL: http://localhost:8080
+        Release:
+          API_BASE_URL: https://api.signals.collectiveshift.io
+    info:
+      path: CSSignals/Info.plist
+      properties:
+        CFBundleDisplayName: CS Signals
+        APIBaseURL: $(API_BASE_URL)
+        UIAppFonts:
+          - SpaceGrotesk-Regular.ttf
+          - SpaceGrotesk-Medium.ttf
+          - SpaceGrotesk-Bold.ttf
+          - Inter-Regular.ttf
+          - Inter-Medium.ttf
+          - Inter-SemiBold.ttf
+          - Inter-Bold.ttf
+        UILaunchScreen:
+          UIColorName: LaunchBackground
+        UIUserInterfaceStyle: Dark
+        UISupportedInterfaceOrientations:
+          - UIInterfaceOrientationPortrait
+        NSAppTransportSecurity:
+          NSAllowsLocalNetworking: true
+        ITSAppUsesNonExemptEncryption: false
+
+  CSSignalsTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources:
+      - path: CSSignalsTests
+    dependencies:
+      - target: CSSignals
+
+schemes:
+  CSSignals:
+    build:
+      targets:
+        CSSignals: all
+        CSSignalsTests: [test]
+    run:
+      config: Debug
+    test:
+      config: Debug
+      targets:
+        - CSSignalsTests
