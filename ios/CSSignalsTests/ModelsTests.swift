@@ -66,6 +66,23 @@ final class ModelsTests: XCTestCase {
         XCTAssertNil(t.limitPrice)
     }
 
+    func testDecodesPortfolio() throws {
+        let json = Data("""
+        {
+          "totalAud": 45000,
+          "assets": [
+            {"code": "BTC", "name": "Bitcoin", "balance": 0.5, "priceAud": 88000, "valueAud": 44000, "share": 0.9777777777777777},
+            {"code": "AUD", "name": "Australian Dollars", "balance": 1000, "priceAud": 1, "valueAud": 1000, "share": 0.022222222222222223}
+          ],
+          "asOf": "2026-12-03T09:30:00.123Z"
+        }
+        """.utf8)
+        let p = try decoder.decode(Portfolio.self, from: json)
+        XCTAssertEqual(p.totalAud, 45000)
+        XCTAssertEqual(p.assets.first?.code, "BTC")
+        XCTAssertEqual(p.assets.map(\.share).reduce(0, +), 1.0, accuracy: 1e-9)
+    }
+
     func testErrorMapping() {
         let body = Data(#"{"error": "connect your Swyftx account first"}"#.utf8)
         XCTAssertNil(APIClient.error(status: 200, data: Data()))

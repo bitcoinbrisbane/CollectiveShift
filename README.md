@@ -46,6 +46,7 @@ The app calls only the Go API. Swyftx API keys are stored server-side with AES-2
 | GET | `/v1/influencers` | weights and track records |
 | GET/PUT/DELETE | `/v1/swyftx/status` · `/v1/swyftx/key` | connect or disconnect Swyftx |
 | GET | `/v1/swyftx/balances` | |
+| GET | `/v1/swyftx/portfolio` | balances valued in AUD (wallet view) |
 | POST | `/v1/swyftx/quote` | |
 | POST | `/v1/trades/challenge` | passkey challenge over the exact order |
 | POST/GET | `/v1/trades` | place (with the assertion) or list trades |

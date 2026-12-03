@@ -31,6 +31,7 @@ type Exchange interface {
 	AccessToken(ctx context.Context, userID, apiKey string) (string, error)
 	Forget(userID string)
 	Balances(ctx context.Context, token string) ([]swyftx.Balance, error)
+	AssetPrices(ctx context.Context) ([]swyftx.AssetPrice, error)
 	Rate(ctx context.Context, token, buy, sell, amount, limitAsset string) (*swyftx.Rate, error)
 	PlaceOrder(ctx context.Context, token string, o swyftx.OrderRequest) (*swyftx.OrderResponse, error)
 }
@@ -88,6 +89,7 @@ func (s *Server) Routes() http.Handler {
 	mux.Handle("PUT /v1/swyftx/key", s.authed(s.putSwyftxKey))
 	mux.Handle("DELETE /v1/swyftx/key", s.authed(s.deleteSwyftxKey))
 	mux.Handle("GET /v1/swyftx/balances", s.authed(s.balances))
+	mux.Handle("GET /v1/swyftx/portfolio", s.authed(s.portfolio))
 	mux.Handle("POST /v1/swyftx/quote", s.authed(s.quote))
 
 	mux.Handle("POST /v1/trades/challenge", s.authed(s.tradeChallenge))

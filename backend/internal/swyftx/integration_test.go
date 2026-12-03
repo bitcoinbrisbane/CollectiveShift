@@ -31,6 +31,15 @@ func TestDemoContract(t *testing.T) {
 	}
 	t.Logf("balances: %+v", bal)
 
+	prices, err := c.AssetPrices(ctx)
+	if err != nil {
+		t.Fatalf("asset prices: %v", err)
+	}
+	if len(prices) == 0 || prices[0].Code == "" || prices[0].Sell == "" {
+		t.Fatalf("asset prices look wrong: %+v", prices[:min(len(prices), 3)])
+	}
+	t.Logf("asset prices: %d assets, first %+v", len(prices), prices[0])
+
 	rate, err := c.Rate(ctx, tok, "BTC", "AUD", "10", "AUD")
 	if err != nil {
 		t.Fatalf("rate: %v", err)
