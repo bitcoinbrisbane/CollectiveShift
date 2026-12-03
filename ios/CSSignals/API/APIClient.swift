@@ -107,6 +107,10 @@ final class APIClient {
         try await get("/v1/swyftx/status")
     }
 
+    func portfolio() async throws -> Portfolio {
+        try await get("/v1/swyftx/portfolio")
+    }
+
     // MARK: - Transport
 
     private func get<T: Decodable>(_ path: String, authorized: Bool = true) async throws -> T {

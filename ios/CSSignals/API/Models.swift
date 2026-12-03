@@ -124,3 +124,19 @@ struct QuoteResponse: Decodable {
 struct SwyftxStatus: Decodable, Equatable {
     let connected: Bool
 }
+
+struct PortfolioAsset: Decodable, Equatable, Identifiable {
+    var id: String { code }
+    let code: String
+    let name: String
+    let balance: Double
+    let priceAud: Double
+    let valueAud: Double
+    let share: Double // of total, 0..1
+}
+
+struct Portfolio: Decodable, Equatable {
+    let totalAud: Double
+    let assets: [PortfolioAsset]
+    let asOf: Date
+}

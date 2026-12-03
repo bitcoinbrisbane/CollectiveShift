@@ -203,6 +203,74 @@ func (s *Server) balances(w http.ResponseWriter, r *http.Request, u *store.User)
 	writeJSON(w, http.StatusOK, map[string]any{"balances": b})
 }
 
+type holding struct {
+	Code     string  `json:"code"`
+	Name     string  `json:"name"`
+	Balance  float64 `json:"balance"`
+	PriceAUD float64 `json:"priceAud"`
+	ValueAUD float64 `json:"valueAud"`
+	Share    float64 `json:"share"` // of total, 0..1
+}
+
+// portfolio values the user's Swyftx balances in AUD for the wallet view: every holding
+// at the indicative sell price (what it would fetch), AUD itself at 1.
+func (s *Server) portfolio(w http.ResponseWriter, r *http.Request, u *store.User) {
+	tok, err := s.swyftxToken(r, u)
+	if err != nil {
+		s.swyftxErr(w, err)
+		return
+	}
+	balances, err := s.Exchange.Balances(r.Context(), tok)
+	if err != nil {
+		s.swyftxErr(w, err)
+		return
+	}
+	prices, err := s.Exchange.AssetPrices(r.Context())
+	if err != nil {
+		s.swyftxErr(w, err)
+		return
+	}
+	byID := make(map[int]swyftx.AssetPrice, len(prices))
+	for _, p := range prices {
+		byID[p.ID] = p
+	}
+
+	var total float64
+	holdings := make([]holding, 0, len(balances))
+	for _, b := range balances {
+		qty, err := strconv.ParseFloat(b.AvailableBalance, 64)
+		if err != nil || qty <= 0 {
+			continue
+		}
+		h := holding{Balance: qty}
+		if b.AssetID == audAssetID {
+			h.Code, h.Name, h.PriceAUD = "AUD", "Australian Dollars", 1
+		} else if p, ok := byID[b.AssetID]; ok {
+			h.Code, h.Name = p.Code, p.Name
+			if h.PriceAUD, err = strconv.ParseFloat(p.Sell, 64); err != nil {
+				s.Log.Warn("portfolio: bad price", "asset", p.Code, "sell", p.Sell)
+				continue
+			}
+		} else {
+			s.Log.Warn("portfolio: unknown asset", "assetId", b.AssetID)
+			continue
+		}
+		h.ValueAUD = qty * h.PriceAUD
+		total += h.ValueAUD
+		holdings = append(holdings, h)
+	}
+	if total > 0 {
+		for i := range holdings {
+			holdings[i].Share = holdings[i].ValueAUD / total
+		}
+	}
+	sort.Slice(holdings, func(i, j int) bool { return holdings[i].ValueAUD > holdings[j].ValueAUD })
+	writeJSON(w, http.StatusOK, map[string]any{"totalAud": total, "assets": holdings, "asOf": time.Now().UTC()})
+}
+
+// audAssetID is Swyftx's fixed id for AUD, the base asset; it has no market entry.
+const audAssetID = 1
+
 type tradeInput struct {
 	Asset          string  `json:"asset"`
 	Side           string  `json:"side"` // BUY | SELL

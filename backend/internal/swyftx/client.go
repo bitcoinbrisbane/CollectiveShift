@@ -71,6 +71,10 @@ type Client struct {
 
 	mu     sync.Mutex
 	tokens map[string]cachedToken // keyed by user ID
+
+	pricesMu sync.Mutex
+	prices   []AssetPrice
+	pricesAt time.Time
 }
 
 type cachedToken struct {
@@ -134,6 +138,35 @@ type Balance struct {
 func (c *Client) Balances(ctx context.Context, token string) ([]Balance, error) {
 	var out []Balance
 	return out, c.do(ctx, http.MethodGet, "/user/balance/", token, nil, &out)
+}
+
+// AssetPrice is one entry from the public GET /markets/info/basic/: asset identity plus
+// indicative AUD buy/sell prices as decimal strings. AUD itself is not listed (it is the
+// base asset); callers must value it at 1.
+type AssetPrice struct {
+	ID   int    `json:"id"`
+	Code string `json:"code"`
+	Name string `json:"name"`
+	Buy  string `json:"buy"`  // AUD per unit, what you'd pay
+	Sell string `json:"sell"` // AUD per unit, what you'd receive
+}
+
+const priceCacheTTL = 30 * time.Second
+
+// AssetPrices returns AUD prices for every listed asset, cached briefly: the full list is
+// a single public call and portfolio views refresh often.
+func (c *Client) AssetPrices(ctx context.Context) ([]AssetPrice, error) {
+	c.pricesMu.Lock()
+	defer c.pricesMu.Unlock()
+	if time.Since(c.pricesAt) < priceCacheTTL && c.prices != nil {
+		return c.prices, nil
+	}
+	var out []AssetPrice
+	if err := c.do(ctx, http.MethodGet, "/markets/info/basic/", "", nil, &out); err != nil {
+		return nil, err
+	}
+	c.prices, c.pricesAt = out, time.Now()
+	return out, nil
 }
 
 // Rate is an indicative price for converting `amount` of one asset to another.
