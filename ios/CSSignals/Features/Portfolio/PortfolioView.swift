@@ -1,9 +1,9 @@
 import Charts
 import SwiftUI
 
-// Wallet: total net worth and an asset donut from GET /v1/swyftx/portfolio, which values
+// Portfolio: total net worth and an asset donut from GET /v1/swyftx/portfolio, which values
 // the user's Swyftx balances at indicative sell prices in AUD.
-struct WalletView: View {
+struct PortfolioView: View {
     @Environment(APIClient.self) private var api
     @State private var state: LoadState = .loading
 
@@ -16,7 +16,7 @@ struct WalletView: View {
     }
 
     var body: some View {
-        ScreenScaffold(title: "Wallet") {
+        ScreenScaffold(title: "Portfolio") {
             switch state {
             case .loading:
                 Card {
@@ -34,7 +34,7 @@ struct WalletView: View {
                     .font(Theme.body(12))
                     .foregroundStyle(Theme.muted)
             case .signedOut:
-                message("Sign in to see your wallet",
+                message("Sign in to see your portfolio",
                         "Your balances come from your own Swyftx account. Sign-in arrives with #8.")
             case .needsSwyftx:
                 message("Connect your Swyftx account",
@@ -186,6 +186,6 @@ extension Portfolio {
 }
 
 #Preview {
-    WalletView().environment(APIClient())
+    PortfolioView().environment(APIClient())
 }
 #endif
