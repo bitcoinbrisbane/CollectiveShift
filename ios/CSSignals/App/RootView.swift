@@ -5,7 +5,7 @@ struct RootView: View {
     @State private var selection = RootView.initialTab
 
     enum Tab: String {
-        case signals, wallet, trades, account
+        case signals, portfolio, trades, account
     }
 
     var body: some View {
@@ -13,9 +13,9 @@ struct RootView: View {
             SignalsHomeView()
                 .tabItem { Label("Signals", systemImage: "waveform.path.ecg") }
                 .tag(Tab.signals)
-            WalletView()
-                .tabItem { Label("Wallet", systemImage: "chart.pie.fill") }
-                .tag(Tab.wallet)
+            PortfolioView()
+                .tabItem { Label("Portfolio", systemImage: "chart.pie.fill") }
+                .tag(Tab.portfolio)
             TradesHomeView()
                 .tabItem { Label("Trades", systemImage: "arrow.left.arrow.right") }
                 .tag(Tab.trades)
@@ -26,7 +26,7 @@ struct RootView: View {
         .task { await api.checkHealth() }
     }
 
-    // Debug builds can start on a given tab (`-tab wallet`), used by tooling screenshots.
+    // Debug builds can start on a given tab (`-tab portfolio`), used by tooling screenshots.
     static var initialTab: Tab {
         #if DEBUG
         if let i = ProcessInfo.processInfo.arguments.firstIndex(of: "-tab"),

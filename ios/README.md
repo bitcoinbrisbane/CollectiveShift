@@ -33,7 +33,7 @@ ios/
     Auth/                  Keychain (session token); CS sign-in + passkeys arrive with #8
     Features/
       Signals/             Feed + detail            (#9)
-      Wallet/              Asset donut + net worth
+      Portfolio/           Asset donut + net worth
       Trades/              History                  (#11)
       Account/             Swyftx key, passkeys     (#12)
     Resources/Fonts/       Space Grotesk + Inter (OFL, licences alongside)
